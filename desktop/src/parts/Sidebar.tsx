@@ -1,20 +1,11 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { Agents } from '../../../shared/agent/agents.ts'
+import { dayOf } from '../../../shared/chat.ts'
 import type { IconName } from '../../../shared/design/icons.ts'
 import type { Host, SavedChat } from '../host.ts'
 import { Confirm } from './controls.tsx'
 import { Icon, IconButton } from './Icon.tsx'
 import { Star, type Mood } from './Star.tsx'
-
-const DAY = 86_400_000
-
-function group(updated: number): string {
-  const midnight = new Date().setHours(0, 0, 0, 0)
-  if (updated >= midnight) return 'Today'
-  if (updated >= midnight - DAY) return 'Yesterday'
-  if (updated >= midnight - 7 * DAY) return 'Last 7 days'
-  return 'Older'
-}
 
 export type Page = 'chat' | 'models' | 'skills' | 'hub' | 'agents' | 'memory' | 'settings'
 const PAGES: { page: Page; name: string; icon: IconName }[] = [
@@ -80,7 +71,7 @@ export function Sidebar({ host, current, version, busy, mood, page, agents, onOp
       <div className="search"><Icon name="search" size={16} /><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search chats" aria-label="Search chats" /></div>
       <div className="chats">
         {chats.map((chat) => {
-          const heading = group(chat.updated)
+          const heading = dayOf(chat.updated)
           const first = heading !== last
           last = heading
           return (

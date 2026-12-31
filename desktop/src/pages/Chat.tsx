@@ -1,35 +1,9 @@
 import { useLayoutEffect, useState, type RefObject } from 'react'
 import Markdown, { type Components } from 'react-markdown'
-import type { Done, Learned, Step } from '../host.ts'
+import { footnote, type Turn } from '../../../shared/chat.ts'
+import type { Learned } from '../host.ts'
 import { Icon } from '../parts/Icon.tsx'
 import { Steps } from '../parts/Steps.tsx'
-
-export interface Turn {
-  id: number
-  question: string
-  thought: string
-  answer: string
-  steps: Step[]
-  forgot: number
-  done?: Done
-  error?: string
-  learned: Learned[]
-  /** From an earlier session that ended before the reply did. */
-  lost?: boolean
-}
-
-function footnote({ done, answer, forgot, lost }: Turn): string {
-  if (lost) return 'This question was never answered.'
-  if (!done) return ''
-  const notes = []
-  if (done.stopped) notes.push('Stopped')
-  if (done.cutShort) notes.push('Cut short because it got too long')
-  if (!done.stopped && !answer.trim()) notes.push('The model gave no answer')
-  if (forgot > 0) notes.push('The start of this chat no longer fits in the model\'s memory')
-  // The clock starts at the first visible text, so the speed of a short reply would be a guess.
-  if (done.tokens >= 20 && done.seconds > 0) notes.push(`${((done.tokens - 1) / done.seconds).toFixed(1)} tokens per second`)
-  return notes.join(' · ')
-}
 
 function Copy({ text }: { text: string }) {
   const [copied, setCopied] = useState(false)

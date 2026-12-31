@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent } from 'react'
 import { Assistant } from '../../shared/assistant.ts'
+import { Chat, textOf } from '../../shared/chat.ts'
 import { providerName } from '../../shared/models/models.ts'
 import { skills } from '../../skills/index.desktop.ts'
-import type { Host, Learned } from './host.ts'
+import type { Host } from './host.ts'
 import { saveLook, savedLook } from './look.ts'
 import { AgentsPage } from './pages/Agents.tsx'
-import { Turns, type Turn } from './pages/Chat.tsx'
+import { Turns } from './pages/Chat.tsx'
 import { HubPage } from './pages/Hub.tsx'
 import { MemoryPage } from './pages/Memory.tsx'
 import { ModelsPage } from './pages/Models.tsx'
@@ -18,20 +19,16 @@ import { ModelPicker } from './parts/ModelPicker.tsx'
 import { Sidebar, type Page } from './parts/Sidebar.tsx'
 import { Star, type Mood } from './parts/Star.tsx'
 
-const text = (error: unknown) => (error instanceof Error ? error.message : String(error))
-
 export function App({ host }: { host: Host }) {
   const [assistant] = useState(() => new Assistant(host, skills))
+  const [chat] = useState(() => new Chat(assistant, host))
+  const { id: chatId, turns, busy, version } = useSyncExternalStore(chat.subscribe, chat.state)
   const { models } = assistant
   const { ready, opening, cloud, problem } = useSyncExternalStore(models.subscribe, models.state)
   const model = models.current()
   const [look, setLook] = useState(savedLook)
-  const [chatId, setChatId] = useState<number | null>(null)
-  const [version, setVersion] = useState(0)
   const [page, setPage] = useState<Page>('chat')
   const [menu, setMenu] = useState(false)
-  const [turns, setTurns] = useState<Turn[]>([])
-  const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [draft, setDraft] = useState('')
   const [thinkLonger, setThinkLonger] = useState(false)
@@ -40,7 +37,7 @@ export function App({ host }: { host: Host }) {
   const follow = useRef(true)
   const started = useRef(false)
   const usable = model !== null && opening === ''
-  const onProblem = (error: unknown) => setNotice(text(error))
+  const onProblem = (error: unknown) => setNotice(textOf(error))
 
   useEffect(() => {
     // Strict mode runs effects twice in development.
@@ -73,67 +70,33 @@ export function App({ host }: { host: Host }) {
   }
 
   function newChat() {
-    setChatId(null)
-    setTurns([])
+    chat.clear()
     go('chat')
   }
 
   async function openChat(id: number) {
-    setMenu(false)
     setNotice('')
     try {
-      const saved = await host.turns(id)
+      await chat.open(id)
       follow.current = true
-      setTurns(saved.map(({ done, ...turn }) => ({ ...turn, forgot: 0, learned: [], done: done ?? undefined, lost: !done })))
-      setChatId(id)
-      setPage('chat')
+      go('chat')
     } catch (error) {
       onProblem(error)
     }
   }
 
-  async function undo(turnId: number, { memory, replaced }: Learned) {
-    try {
-      await (replaced === null ? host.forget(memory.id) : host.editMemory(memory.id, replaced))
-      setTurns((all) => all.map((turn) => (turn.id === turnId ? { ...turn, learned: turn.learned.filter((l) => l.memory.id !== memory.id) } : turn)))
-    } catch (error) {
-      onProblem(error)
-    }
-  }
-
-  async function send(event?: FormEvent) {
+  function send(event?: FormEvent) {
     event?.preventDefault()
     const question = draft.trim()
     if (!question || !usable || busy) return
-    // Below zero, so that it can't be the id of a saved turn.
-    const id = -Date.now()
-    const change = (update: (turn: Turn) => Partial<Turn>) =>
-      setTurns((all) => all.map((turn) => (turn.id === id ? { ...turn, ...update(turn) } : turn)))
     setDraft('')
-    setBusy(true)
     follow.current = true
-    setTurns((all) => [...all, { id, question, thought: '', answer: '', forgot: 0, steps: [], learned: [] }])
-    try {
-      const outcome = await assistant.ask({
-        chatId, question, thinkLonger, recent: turns.at(-1)?.steps.map((step) => step.skill) ?? [],
-        onBegin: (begun) => { setChatId(begun.chat); change(() => ({ learned: begun.learned })) },
-        // What it wrote before using a tool was not the answer yet.
-        onRound: () => change((turn) => ({ answer: '', thought: turn.thought && `${turn.thought.trimEnd()}\n\n` })),
-        onEvent: ({ kind, text }) => change((turn) => ({ [kind]: turn[kind] + text })),
-        onSteps: (steps) => change(() => ({ steps })),
-      })
-      change(() => ({ answer: outcome.answer, forgot: outcome.forgot, done: outcome.done }))
-    } catch (error) {
-      change(() => ({ error: text(error) }))
-    } finally {
-      setBusy(false)
-      setVersion((n) => n + 1)
-    }
+    void chat.send(question, thinkLonger)
   }
 
   function onKeyDown(event: KeyboardEvent) {
     // While an accented or Asian character is being composed, Enter only confirms it.
-    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) void send(event as unknown as FormEvent)
+    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) send(event as unknown as FormEvent)
   }
 
   const last = turns.at(-1)
@@ -168,7 +131,7 @@ export function App({ host }: { host: Host }) {
           : page === 'memory' ? <MemoryPage host={host} />
           : page === 'settings' ? <SettingsPage {...{ assistant, host, look, onProblem }} onLook={(changed) => { setLook(changed); saveLook(changed) }} />
           : turns.length === 0 ? <Welcome {...{ models, host, mood, onProblem }} onModels={() => go('models')} onSuggest={(words) => { setDraft(words); input.current?.focus() }} />
-          : <Turns {...{ turns, busy, scroller, follow }} onLink={(url) => void host.openLink(url)} onUndo={(turn, learned) => void undo(turn, learned)} />}
+          : <Turns {...{ turns, busy, scroller, follow }} onLink={(url) => void host.openLink(url)} onUndo={(turn, learned) => { chat.undo(turn, learned).catch(onProblem) }} />}
       </main>
       <p className="hidden" role="status">{busy ? 'Stella is replying' : last?.done ? 'Stella has replied' : ''}</p>
 

@@ -1,12 +1,11 @@
 import { useState, useSyncExternalStore } from 'react'
+import { IDEAS } from '../../../shared/chat.ts'
 import { best, modelFiles, sizeOf } from '../../../shared/models/library.ts'
 import type { Models } from '../../../shared/models/models.ts'
 import { Progress } from '../parts/controls.tsx'
 import { Icon } from '../parts/Icon.tsx'
 import { Star, type Mood } from '../parts/Star.tsx'
 import type { Host } from '../host.ts'
-
-const IDEAS = ['Explain how a rainbow forms', 'What will the weather be tomorrow in ', 'Remember that I like short answers', 'Make a packing list for a weekend trip']
 
 interface Props { models: Models; host: Host; mood: Mood; onModels(): void; onSuggest(words: string): void; onProblem(error: unknown): void }
 
