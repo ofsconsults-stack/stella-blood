@@ -5,7 +5,7 @@ import { Agents, type AgentData } from './agents.ts'
 import { pickSkills } from './pick.ts'
 import { ModelQueue } from './queue.ts'
 import { readPlan, teamwork } from './team.ts'
-import { checkArguments, work, type Call, type Message, type Reply } from './work.ts'
+import { checkArguments, work, type Call, type Message, type Reply, type Outcome } from './work.ts'
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const host = {} as SkillHost
