@@ -32,7 +32,8 @@ details p { margin-top: 0.4rem; }
 .copy { margin-left: -0.65rem; font-size: 0.85rem; }
 .footnote { color: var(--soft); font-size: 0.85rem; }
 
-.bottom { padding: 0 var(--gutter); }
+/* The same room for a scroll bar as above it, so that both line up. */
+.bottom { padding: 0 var(--gutter); overflow: hidden; scrollbar-gutter: stable; }
 .bottom > :last-child { margin-bottom: 1rem; }
 .composer { display: grid; gap: 0.2rem; padding: 0.5rem; background: var(--raised); border: 1px solid var(--edge); border-radius: 1.2rem; }
 .composer:focus-within { border-color: var(--violet); box-shadow: 0 0 0 1px var(--violet); }

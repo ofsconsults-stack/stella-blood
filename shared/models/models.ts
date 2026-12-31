@@ -74,7 +74,16 @@ export class Models {
     this.#show({ connected: Object.fromEntries(lists), cloud: cloud && connected?.includes(cloud.provider) ? cloud : null })
     // The last one opens by itself, but not next to a cloud model, because it needs much memory.
     await this.#open('your model', async () => (await this.#host.start()) ?? (this.#state.cloud ? null : this.#host.openLast()), true)
+    await this.#loadDownloads()
   }
+  /** Downloads that an earlier session did not end can go on. */
+  async #loadDownloads() {
+    const files = (await this.#host.setting('app', 'downloads') as ModelFile[] | null) ?? []
+    const found = files.flatMap((file) => this.#state.local.filter(({ name, partial }) => partial && name === file.name).map(({ size }): [string, Download] => [file.name, { file, done: size, total: file.size, state: 'stopped', problem: '' }]))
+    this.#show({ downloads: { ...Object.fromEntries(found), ...this.#state.downloads } })
+  }
+  #saveDownloads = () => this.#host.setSetting('app', 'downloads', Object.values(this.#state.downloads).map(({ file }) => file))
+
   dismiss = () => this.#show({ problem: '' })
 
   async refresh() { this.#show({ local: await this.#host.models() }) }
@@ -113,6 +122,7 @@ export class Models {
     await (loaded ? this.#alone(() => this.#host.deleteModel(model.id)) : this.#host.deleteModel(model.id))
     const { [model.name]: _, ...downloads } = this.#state.downloads
     this.#show({ downloads, ...(loaded && { loaded: null }) })
+    await this.#saveDownloads()
     await this.refresh()
   }
 
@@ -124,10 +134,12 @@ export class Models {
     }
     show({ file, state: 'running', problem: '' })
     try {
+      await this.#saveDownloads()
       const whole = await this.#host.download(file.name, file.url, file.sha256, ({ done, total }) => show({ done, total }))
       if (!whole) return show({ state: 'stopped' })
       const { [file.name]: _, ...downloads } = this.#state.downloads
       this.#show({ downloads })
+      await this.#saveDownloads()
     } catch (error) {
       show({ state: 'failed', problem: text(error) })
     } finally {

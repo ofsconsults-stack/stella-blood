@@ -1,7 +1,7 @@
 .page { max-width: 66rem; margin-inline: auto; display: grid; gap: 1.5rem; }
 .page > *, .page section { min-width: 0; }
 .page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; }
-.page-head > p { flex-basis: 100%; color: var(--soft); max-width: 42rem; }
+.page-head > p { flex-basis: 100%; padding-right: max(0px, 100% - 42rem); color: var(--soft); }
 .page section { display: grid; gap: 0.75rem; }
 .section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
 .stack { display: grid; gap: 0.6rem; }
