@@ -62,7 +62,7 @@ type Next = unsafe extern "C" fn(u64, *mut u8, usize) -> i32;
 #[repr(C)]
 struct EngineTable {
     abi: u32,
-    name: *const c_char,
+    _name: *const c_char,
     open: unsafe extern "C" fn(*const c_char, u32, u32, i32) -> u64,
     close: unsafe extern "C" fn(u64),
     chat_template: unsafe extern "C" fn(u64) -> *const c_char,
@@ -71,6 +71,10 @@ struct EngineTable {
     next: Next,
     cancel: unsafe extern "C" fn(u64),
 }
+
+// SAFETY: the table is a constant. Its functions may be called from any thread, one at a time per
+// model, which `&mut Model` ensures. `cancel` may be called at any time.
+unsafe impl Sync for EngineTable {}
 
 type Generate = unsafe extern "C" fn(
     *const Calls,

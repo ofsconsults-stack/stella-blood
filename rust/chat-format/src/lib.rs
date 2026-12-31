@@ -13,7 +13,7 @@ pub struct Message {
     pub reasoning_content: String,
 }
 
-const CHATML: &str = "{% for m in messages %}<|im_start|>{{ m.role }}\n{{ m.content }}<|im_end|>\n{% endfor %}<|im_start|>assistant\n";
+const CHATML: &str = r"{% for m in messages %}{{ '<|im_start|>' + m.role + '\n' + m.content + '<|im_end|>\n' }}{% endfor %}{{ '<|im_start|>assistant\n' }}";
 
 /// Ends of a turn, for models that don't mark them as the end of the text.
 pub const STOPS: [&str; 7] =
