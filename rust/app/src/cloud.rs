@@ -411,11 +411,12 @@ impl Writer {
         let index = event["index"].as_u64().unwrap_or(0) as usize;
         match event["type"].as_str().unwrap_or_default() {
             "content_block_start" => {
-                self.blocks.push(event["content_block"].clone());
-                if self.blocks.last().is_some_and(|block| block["type"] == "tool_use") {
+                let mut block = event["content_block"].clone();
+                if block["type"] == "tool_use" {
                     // Arrives as pieces of text.
-                    self.blocks[index.min(self.blocks.len() - 1)]["input"] = "".into();
+                    block["input"] = "".into();
                 }
+                self.blocks.push(block);
             }
             "content_block_delta" => {
                 let Some(block) = self.blocks.get_mut(index) else { return true };
@@ -598,7 +599,7 @@ mod tests {
         assert_eq!((&raw["reasoning_content"], &raw["tool_calls"][0]["extra_content"]["s"]), (&json!("Hm"), &json!(1)));
         let mut asked = Message::new("assistant", String::new());
         asked.raw = Some(raw);
-        let messages = openai_messages(&[Message::new("user", "Q".into()), asked, Message::new("tool", "31".into())]);
+        let messages = openai_messages(&[Message::new("user", "Q"), asked, Message::new("tool", "31")]);
         assert_eq!(messages[2], json!({"role": "tool", "tool_call_id": "x1", "content": "31"}));
     }
 
@@ -621,7 +622,7 @@ mod tests {
         assert_eq!((reply.calls.len(), &reply.calls[0].arguments["n"]), (2, &json!(1)));
         let mut asked = Message::new("assistant", String::new());
         asked.raw = reply.raw;
-        let (system, messages) = claude_messages(&[Message::new("system", "S".into()), Message::new("user", "Q".into()), asked, Message::new("tool", "one".into()), Message::new("tool", "Error: two".into())]);
+        let (system, messages) = claude_messages(&[Message::new("system", "S"), Message::new("user", "Q"), asked, Message::new("tool", "one"), Message::new("tool", "Error: two")]);
         assert_eq!((system.as_str(), messages.len()), ("S", 3));
         assert_eq!(messages[1]["content"][0], json!({"type": "thinking", "thinking": "Hm", "signature": "sig"}));
         assert_eq!(messages[1]["content"][1]["input"], json!({"n": 1}));
@@ -657,7 +658,7 @@ mod tests {
     }
 
     fn ask() -> Question {
-        Question { provider: "own".into(), model: "m".into(), messages: vec![Message::new("user", "Hi".into())], tools: vec![], think_longer: false }
+        Question { provider: "own".into(), model: "m".into(), messages: vec![Message::new("user", "Hi")], tools: vec![], think_longer: false }
     }
 
     #[tokio::test]
