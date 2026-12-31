@@ -135,7 +135,13 @@ export class Models {
     show({ file, state: 'running', problem: '' })
     try {
       await this.#saveDownloads()
-      const whole = await this.#host.download(file.name, file.url, file.sha256, ({ done, total }) => show({ done, total }))
+      // Once a second is enough for the eye. More would tire screen readers and the battery.
+      let shown = 0
+      const whole = await this.#host.download(file.name, file.url, file.sha256, ({ done, total }) => {
+        if (done < total && Date.now() - shown < 1000) return
+        shown = Date.now()
+        show({ done, total })
+      })
       if (!whole) return show({ state: 'stopped' })
       const { [file.name]: _, ...downloads } = this.#state.downloads
       this.#show({ downloads })
