@@ -218,7 +218,7 @@ fn read_models(provider: &str, json: &Value) -> Vec<CloudModel> {
         };
         let tools = has("tools").or(entry["capabilities"]["tools"]["supported"].as_bool());
         let tools = tools.unwrap_or(servers.is_empty() || servers.iter().any(|server| server["supports_tools"] == true));
-        let reads = entry["architecture"]["input_modalities"].as_array().or(entry["modalities"]["input"].as_array());
+        let reads = [&entry["architecture"]["input_modalities"], &entry["input_modalities"], &entry["modalities"]["input"]].into_iter().find_map(Value::as_array);
         let sees = reads.map(|all| all.iter().any(|one| one == "image")).or(entry["capabilities"]["image_input"]["supported"].as_bool()).or(entry["capabilities"]["vision"].as_bool());
         // Others don't say it, but the names of these are known.
         let sees = sees.unwrap_or_else(|| SEE.iter().any(|name| small.contains(name)));

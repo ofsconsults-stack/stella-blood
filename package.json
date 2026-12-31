@@ -10,7 +10,8 @@
     "types": "tsc -p tsconfig.json && tsc -p desktop",
     "live": "node trading/live-check.ts",
     "skills": "node tools/skills.ts",
-    "live:skills": "node tools/skills-live.ts"
+    "live:skills": "node tools/skills-live.ts",
+    "live:providers": "node tools/providers-live.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
