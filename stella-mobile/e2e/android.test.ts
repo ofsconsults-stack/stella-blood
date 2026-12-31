@@ -75,6 +75,9 @@ test.beforeAll(async () => {
   device = (await _android.devices({ omitDriverInstall: true }))[0]!
   device.setDefaultTimeout(30_000)
   await shell('logcat -c')
+  // The home screen of a slow emulator may stop responding, and Android would say so on top of the app.
+  await shell('settings put global hide_error_dialogs 1')
+  await shell('am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS')
 })
 
 test.beforeEach(async ({}, { title }) => {
