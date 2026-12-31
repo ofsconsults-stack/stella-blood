@@ -42,7 +42,32 @@ A strategy that did well in simulation can still lose real money. The app says s
 - **Mobile:** shows results, approvals and the stop button. Phones don't allow jobs that run all day, so
   the work happens on a linked desktop. Without one, the phone runs short tests while it charges.
 
-## Open questions
+## Stages
 
-- Which brokers, exchanges and wallets come first?
-- Which markets: crypto only, or also shares, forex and prediction markets?
+Each stage adds a kind of market to the same lab. A stage is done when its strategies have run on paper for four weeks
+without errors in the records. Live trading opens per stage, not for everything at once.
+
+| Stage | Markets | Prices | Accounts and wallets |
+|---|---|---|---|
+| 1 | Coins on centralized exchanges | [ccxt](https://github.com/ccxt/ccxt), over 100 exchanges | API keys without withdrawal rights |
+| 2 | Tokens on decentralized exchanges and chains | Hyperliquid first, then quotes from on-chain exchanges for Solana and Ethereum-type chains | WalletConnect and the wallet apps on the device. The wallet signs, Stella never sees the key |
+| 3 | Forex | Brokers with an official API, then MetaTrader | The broker's practice account first |
+| 4 | Shares | Brokers with an official API | The broker's paper account first. Trading hours, splits and dividends |
+
+"All exchanges, wallets and brokers" means that any of them can be added without changing the lab. Each needs an adapter,
+and only venues with an official way in can get one.
+
+## What exists
+
+| Part | Where | State |
+|---|---|---|
+| Paper account: fees, slippage, order book depth, daily loss limit | `core/paper.blood` | Tested |
+| One description for every market | `contracts/market.ts` | Done |
+| Price feeds: Gate, Hyperliquid, any ccxt exchange | `trading/feeds/` | Tested with real prices |
+| Refusing broken and old prices | `trading/check-book.ts` | Tested |
+| Background loop, recorder, backtests, training, live orders | | Not started |
+
+The paper account only buys and sells what it holds. Short selling and borrowed money come with stage 3.
+
+Kraken, Binance, OKX, Bybit, KuCoin, Bitget and Coinbase did not answer from the network this was developed on.
+Gate and Hyperliquid did. The app has to show which venues you can reach and may use where you live.

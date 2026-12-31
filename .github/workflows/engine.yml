@@ -73,6 +73,7 @@ jobs:
       - name: Report
         run: |
           { echo "### ${{ matrix.os }}, ${{ matrix.engine }}"; echo '```json'; cat small.json k2.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          for f in small.json k2.json; do echo "::notice title=${{ matrix.os }} ${{ matrix.engine }}::$(cat $f)"; done
           python tools/ci/check_bench.py small.json k2.json
 
   android:

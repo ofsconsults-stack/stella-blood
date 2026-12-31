@@ -1,0 +1,19 @@
+name: typescript
+on:
+  push:
+    paths: ["contracts/**", "desktop/**", "trading/**", "package*.json", "tsconfig.json", ".github/workflows/typescript.yml"]
+  pull_request:
+    paths: ["contracts/**", "desktop/**", "trading/**", "package*.json", "tsconfig.json", ".github/workflows/typescript.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: npm ci --ignore-scripts
+      - run: npm run types
+      - run: npm test

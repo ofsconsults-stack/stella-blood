@@ -5,13 +5,14 @@ headless engine written in Blood, in one process, with no local servers.
 
 | Folder | What it holds | State |
 |---|---|---|
-| `core/` | Blood engine: model detection, memory planning, token streaming | Phase 0 |
+| `core/` | Blood engine: models, token streaming, voice turns, device link rules, paper trading | Phase 0 |
 | `core/engine/` | C bridge to llama.cpp, C interface test, benchmark | Phase 0 |
-| `desktop/` | Tauri app | Not started |
+| `desktop/` | Tauri app | Only the `smart_home` skill |
+| `trading/` | Price feeds for the trading lab | Stage 1 |
 | `stella-mobile/` | React Native app and its own mobile skills | Not started |
-| `contracts/` | Shared types, database schema, skill format | Not started |
+| `contracts/` | Shared types. Later the database schema | Started |
 | `tools/` | CI helpers, later the skill indexer | Phase 0 |
-| `docs/` | Decisions | |
+| `docs/` | Designs and decisions: [voice](docs/voice.md), [device link](docs/device-link.md), [trading lab](docs/trading-lab.md), [skills](docs/skills-migration.md) | |
 
 ## Phase 0
 
@@ -36,3 +37,13 @@ blood check && blood lint && blood test --engine vm
 
 Native builds need Clang and, on Windows, the Visual Studio Build Tools. `.github/workflows/engine.yml`
 has the full build.
+
+## Work on the skills and feeds
+
+Needs Node 24:
+
+```sh
+npm ci
+npm test && npm run types
+npm run live   # reads real prices once
+```

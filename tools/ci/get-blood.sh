@@ -13,7 +13,8 @@ esac
 bash tools/ci/fetch.sh "$base/$file" "$sha" "vendor/$file"
 mkdir -p vendor/blood
 case "$file" in
-  *.zip) unzip -q "vendor/$file" -d vendor/blood ;;
+  # The Windows runner has no unzip, but the tar that comes with Windows reads zip files.
+  *.zip) "$(cygpath "$SYSTEMROOT")/System32/tar.exe" -xf "vendor/$file" -C vendor/blood ;;
   *) tar -xzf "vendor/$file" -C vendor/blood ;;
 esac
 exe=$(find "$PWD/vendor/blood" -type f \( -name blood -o -name blood.exe \) | head -1)
