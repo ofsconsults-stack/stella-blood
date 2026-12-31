@@ -23,6 +23,14 @@ CREATE TABLE agents (
   data TEXT NOT NULL
 );
 
+-- Small values that belong to a skill or a part of the app, as JSON.
+CREATE TABLE settings (
+  scope TEXT NOT NULL,
+  key TEXT NOT NULL,
+  value TEXT NOT NULL,
+  PRIMARY KEY (scope, key)
+) WITHOUT ROWID;
+
 -- A new fact about the same topic, such as "name", replaces the old one.
 CREATE TABLE memories (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

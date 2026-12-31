@@ -9,7 +9,9 @@ tauri-build = "2.8"
 
 [dependencies]
 chat-format = { path = "../../rust/chat-format" }
+stella-device = { path = "../../rust/device" }
 stella-store = { path = "../../rust/store" }
+keyring = "4.2"
 libloading = "0.9"
 memmap2 = "0.9"
 serde = { version = "1", features = ["derive"] }

@@ -207,6 +207,31 @@ impl Store {
         Ok(())
     }
 
+    pub fn setting(&self, scope: &str, key: &str) -> Result<Option<Value>> {
+        let found = self.db.query_row("SELECT value FROM settings WHERE scope = ?1 AND key = ?2", [scope, key], |row| row.get::<_, String>(0));
+        Ok(found.optional().map_err(problem)?.and_then(|text| serde_json::from_str(&text).ok()))
+    }
+
+    pub fn settings(&self, scope: &str) -> Result<Vec<(String, Value)>> {
+        self.list("SELECT key, value FROM settings WHERE scope = ?1 ORDER BY key", [scope], |row| {
+            let value: String = row.get(1)?;
+            Ok((row.get(0)?, serde_json::from_str(&value).unwrap_or_default()))
+        })
+    }
+
+    /// Without a value, this removes the setting.
+    pub fn set_setting(&self, scope: &str, key: &str, value: Option<&Value>) -> Result<()> {
+        match value {
+            Some(value) => self.db.execute(
+                "INSERT INTO settings (scope, key, value) VALUES (?1, ?2, ?3) ON CONFLICT (scope, key) DO UPDATE SET value = excluded.value",
+                params![scope, key, value.to_string()],
+            ),
+            None => self.db.execute("DELETE FROM settings WHERE scope = ?1 AND key = ?2", [scope, key]),
+        }
+        .map_err(problem)?;
+        Ok(())
+    }
+
     /// Facts with a topic come first, then the newest.
     pub fn memories(&self) -> Result<Vec<Memory>> {
         self.list("SELECT id, text FROM memories ORDER BY topic IS NULL, updated DESC, id DESC", [], memory)
@@ -325,6 +350,18 @@ mod tests {
         assert_eq!(store.agents().unwrap(), [Agent { id, data: json!({"goal": "b"}) }]);
         store.delete_agent(id).unwrap();
         assert!(store.agents().unwrap().is_empty());
+    }
+
+    #[test]
+    fn settings_belong_to_their_scope() {
+        let store = Store::in_memory().unwrap();
+        store.set_setting("habits", "list", Some(&json!(["a"]))).unwrap();
+        store.set_setting("habits", "list", Some(&json!(["a", "b"]))).unwrap();
+        assert_eq!(store.setting("habits", "list").unwrap(), Some(json!(["a", "b"])));
+        assert_eq!(store.setting("tasks", "list").unwrap(), None);
+        assert_eq!(store.settings("habits").unwrap(), [("list".to_string(), json!(["a", "b"]))]);
+        store.set_setting("habits", "list", None).unwrap();
+        assert!(store.settings("habits").unwrap().is_empty());
     }
 
     #[test]

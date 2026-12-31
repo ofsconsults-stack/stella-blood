@@ -5,6 +5,9 @@ on:
       - "core/**"
       - "desktop/**"
       - "rust/**"
+      - "skills/**"
+      - "shared/**"
+      - "contracts/**"
       - "tools/ci/**"
       - "package*.json"
       - "Cargo.*"
@@ -27,7 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Shared Rust libraries
-        run: bash tools/ci/explain.sh cargo test -p chat-format -p stella-store
+        run: bash tools/ci/explain.sh cargo test -p chat-format -p stella-store -p stella-device
       - run: npm ci --ignore-scripts
       - run: npm run types
         working-directory: desktop

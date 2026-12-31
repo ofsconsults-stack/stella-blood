@@ -114,13 +114,17 @@ test('a long reply can be stopped at once, and the chat goes on', async () => {
 })
 
 test('a long reply arrives whole', async () => {
-  await page.getByRole('button', { name: 'New chat' }).click()
-  // Small models refuse to write long stories, but they do count.
-  const answer = await ask('Count from 1 to 100. Write every number and skip none.')
-  notice('Long reply', `${await lastFootnote()}. Ends: ${answer.slice(-100)}`)
-  const numbers = (answer.match(/\d+/g) ?? []).map(Number)
   const run = Array.from({ length: 100 }, (_, i) => i + 1).join()
-  expect(numbers.join()).toContain(run)
+  let answer = ''
+  // Replies are chosen by chance, and a small model sometimes stops after "1". This tests the app, not the model.
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    await page.getByRole('button', { name: 'New chat' }).click()
+    answer = await ask('Count from 1 to 100. Write every number and skip none.')
+    notice('Long reply', `Attempt ${attempt}: ${await lastFootnote()}. Ends: ${answer.slice(-100)}`)
+    if ((answer.match(/\d+/g) ?? []).map(Number).join().includes(run)) return
+  }
+  expect(answer).toContain('100')
+  throw new Error('No reply had all numbers')
 })
 
 /** What the last reply used, such as "Used weather. city: Lagos. Lagos, Nigeria now: ..." */

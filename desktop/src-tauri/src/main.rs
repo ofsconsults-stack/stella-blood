@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod chat;
+mod device;
 mod engine;
 mod library;
 
@@ -29,6 +30,7 @@ fn main() {
                 std::process::exit(result.is_err() as i32);
             }
             app.manage(chat);
+            app.manage(device::Servers::default());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -49,6 +51,22 @@ fn main() {
             library::agents,
             library::save_agent,
             library::delete_agent,
+            device::setting,
+            device::set_setting,
+            device::secret,
+            device::set_secret,
+            device::files,
+            device::read_file,
+            device::write_file,
+            device::delete_file,
+            device::system_info,
+            device::lan_tcp,
+            device::lan_broadcast,
+            device::read_page,
+            device::servers,
+            device::add_server,
+            device::remove_server,
+            device::ask_server,
         ])
         .run(tauri::generate_context!())
         .expect("Stella could not start");
