@@ -152,23 +152,6 @@ test('the real model works as a background agent', async () => {
   await expect(agent.getByRole('status')).toHaveText('Done')
 })
 
-test('a model can be picked in the file window of Windows', async () => {
-  const button = page.getByTitle('Open another model')
-  const name = await button.innerText()
-  await button.click()
-  await expect(button).toHaveText('Opening…')
-  const typed = spawnSync('powershell', ['-NoProfile', '-Command', `
-    $shell = New-Object -ComObject WScript.Shell
-    foreach ($i in 1..40) { if ($shell.AppActivate('Open a model')) { break }; Start-Sleep -Milliseconds 500 }
-    Start-Sleep -Seconds 1
-    $shell.SendKeys($env:STELLA_MODEL)
-    Start-Sleep -Milliseconds 500
-    $shell.SendKeys('{ENTER}')`], { encoding: 'utf8', timeout: 60_000 })
-  expect(typed.stderr).toBe('')
-  await expect(button).toHaveText(name, { timeout: 90_000 })
-  expect(await ask('What is the capital of Spain? Answer in one short sentence.')).toContain('Madrid')
-})
-
 test('chats, memories and the last model survive a restart', async () => {
   test.setTimeout(360_000)
   await page.getByRole('button', { name: 'New chat' }).click()
@@ -176,7 +159,7 @@ test('chats, memories and the last model survive a restart', async () => {
   await expect(page.locator('.learned')).toContainText('My name is Zebulon')
   await quit()
 
-  // Without a model on the command line, the app opens the one that was picked last.
+  // Without a model on the command line, the app opens the one that was used last.
   await launch()
   await expect(box()).toBeVisible({ timeout: 120_000 })
   const chats = page.getByRole('navigation', { name: 'Chats' })
@@ -189,4 +172,35 @@ test('chats, memories and the last model survive a restart', async () => {
   notice('Memory', `asked for the name after a restart: "${answer}"`)
   expect(answer).toContain('Zebulon')
   await page.screenshot({ path: '../test-results/after-restart.png' })
+})
+
+test('a model can be picked in the file window of Windows', async () => {
+  const button = page.getByTitle('Open another model')
+  const name = await button.innerText()
+  await button.click()
+  await expect(button).toHaveText('Opening…')
+  // Keystrokes don't reach other windows on a build machine, so this fills in the file name and presses Open by message.
+  const picked = spawnSync('powershell', ['-NoProfile', '-Command', `
+    Add-Type -Namespace W -Name Api -MemberDefinition @'
+      [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string type, string title);
+      [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string type, string title);
+      [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr a, string b);
+      [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr a, IntPtr b);
+'@
+    $none = [IntPtr]::Zero
+    foreach ($i in 1..40) {
+      $edit = $window = [W.Api]::FindWindow('#32770', 'Open a model')
+      foreach ($type in 'ComboBoxEx32', 'ComboBox', 'Edit') { if ($edit -ne $none) { $edit = [W.Api]::FindWindowEx($edit, $none, $type, $null) } }
+      if ($edit -ne $none) { break }
+      Start-Sleep -Milliseconds 500
+    }
+    if ($edit -eq $none) { "not found, window $window"; exit }
+    Start-Sleep -Seconds 1
+    [void][W.Api]::SendMessage($edit, 0x000C, $none, $env:STELLA_MODEL)
+    [void][W.Api]::PostMessage($window, 0x0111, [IntPtr]1, $none)
+    'picked'`], { encoding: 'utf8', timeout: 60_000 })
+  expect(picked.stdout.trim() + picked.stderr).toBe('picked')
+  await expect(button).toHaveText(name, { timeout: 90_000 })
+  await page.getByRole('button', { name: 'New chat' }).click()
+  expect(await ask('What is the capital of Spain? Answer in one short sentence.')).toContain('Madrid')
 })

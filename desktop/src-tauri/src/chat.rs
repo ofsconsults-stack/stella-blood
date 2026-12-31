@@ -208,13 +208,27 @@ fn last_model_file(app: &AppHandle) -> Option<PathBuf> {
     app.path().app_config_dir().ok().map(|folder| folder.join("last-model.txt"))
 }
 
+/// Opens a model and remembers it for the next start.
+async fn open_and_remember(app: &AppHandle, chat: &Chat, path: PathBuf) -> Result<ModelView, String> {
+    let opened = path.clone();
+    let view = chat.run(move |inner| inner.open(&opened)).await?;
+    // From another folder, a relative path would lead nowhere.
+    let path = std::path::absolute(&path).unwrap_or(path);
+    if let (Some(file), Some(path)) = (last_model_file(app), path.to_str()) {
+        // Only a convenience, so a failure doesn't matter.
+        let _ = file.parent().map(fs::create_dir_all);
+        let _ = fs::write(file, path);
+    }
+    Ok(view)
+}
+
 /// Opens the model given on the command line, or else the one that was used last.
 #[tauri::command]
 pub async fn start(app: AppHandle, chat: State<'_, Chat>) -> Result<Option<ModelView>, String> {
     let given = std::env::args_os().nth(1).map(PathBuf::from);
     let last = || last_model_file(&app).and_then(|file| fs::read_to_string(file).ok()).map(PathBuf::from).filter(|path| path.exists());
     match given.or_else(last) {
-        Some(path) => chat.run(move |inner| inner.open(&path)).await.map(Some),
+        Some(path) => open_and_remember(&app, &chat, path).await.map(Some),
         None => Ok(None),
     }
 }
@@ -228,14 +242,7 @@ pub async fn choose_model(app: AppHandle, chat: State<'_, Chat>) -> Result<Optio
     });
     let Some(file) = picked.await.map_err(|error| error.to_string())? else { return Ok(None) };
     let path = file.into_path().map_err(|error| error.to_string())?;
-    let opened = path.clone();
-    let view = chat.run(move |inner| inner.open(&opened)).await?;
-    if let (Some(file), Some(path)) = (last_model_file(&app), path.to_str()) {
-        // Only a convenience for the next start, so a failure doesn't matter.
-        let _ = file.parent().map(fs::create_dir_all);
-        let _ = fs::write(file, path);
-    }
-    Ok(Some(view))
+    open_and_remember(&app, &chat, path).await.map(Some)
 }
 
 #[tauri::command]
