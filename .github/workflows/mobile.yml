@@ -115,7 +115,10 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+      - id: emulator
+        # The action waits for ever for an emulator that doesn't end.
+        timeout-minutes: ${{ matrix.engine && 50 || 25 }}
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         env:
           STELLA_APK: ${{ github.workspace }}/out/Stella-${{ matrix.abi }}.apk
           STELLA_ENGINE: ${{ matrix.engine }}
@@ -125,12 +128,17 @@ jobs:
           arch: x86_64
           profile: ${{ matrix.profile }}
           cores: 4
-          ram-size: 5120M
+          # Old versions don't start with more, and have no model to load.
+          ram-size: ${{ matrix.engine && '5120M' || '2048M' }}
           disk-size: 8G
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           working-directory: stella-mobile
           script: bash ../tools/ci/explain.sh timeout -k 30 ${{ matrix.engine && 45 || 15 }}m npm run e2e -- --project=android
+      - if: always() && steps.emulator.outcome != 'success'
+        run: |
+          state=$(timeout 10 adb devices; timeout 10 adb shell 'getprop sys.boot_completed; getprop init.svc.bootanim; uptime' 2>&1; ps -eo etime,args | grep -E 'emulator|qemu|adb|node|avd' | grep -v grep | cut -c1-160 | head -20)
+          echo "::notice title=State of the emulator ${{ matrix.api }}::${state//$'\n'/%0A}"
       # Puts the pictures on a branch of their own, where they can be looked at without downloading an archive.
       - if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
