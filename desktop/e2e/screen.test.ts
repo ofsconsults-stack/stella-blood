@@ -121,6 +121,19 @@ test('memories can be undone, added, changed and forgotten', async ({ page }) =>
   await expect(memories).toHaveCount(2)
 })
 
+test('memories of the old Stella are brought over', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Memory' }).click()
+  await page.getByText('Bring memories over').click()
+  const choose = (value: unknown) => page.getByLabel('File of the old Stella').setInputFiles({ name: 'long_term.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(value)) })
+  await choose({})
+  await expect(page.getByRole('alert')).toContainText('not a file of the old Stella')
+  await choose({ identity: { city: { value: 'Accra' } } })
+  await expect(page.getByRole('main').getByText('1 of 1 memories were added.')).toBeVisible()
+  await expect(page.getByRole('main').getByRole('listitem').filter({ hasText: 'City: Accra' })).toBeVisible()
+  if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/bring.png` })
+})
+
 test('in a small window the chats are behind a button', async ({ page }) => {
   await page.setViewportSize({ width: 380, height: 600 })
   await page.goto('/')

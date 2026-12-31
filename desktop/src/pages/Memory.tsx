@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { bringOver } from '../../../shared/old.ts'
 import type { Host, Memory } from '../host.ts'
 import { Page } from '../parts/controls.tsx'
 import { IconButton } from '../parts/Icon.tsx'
@@ -11,9 +12,11 @@ export function MemoryPage({ host }: { host: Host }) {
   const [editing, setEditing] = useState<Memory | null>(null)
   const [forgotten, setForgotten] = useState<Memory | null>(null)
   const [message, setMessage] = useState('')
+  const [brought, setBrought] = useState('')
 
   async function run(work: () => Promise<unknown>) {
     setMessage('')
+    setBrought('')
     try {
       await work()
       setMemories(await host.memories())
@@ -63,6 +66,16 @@ export function MemoryPage({ host }: { host: Host }) {
           </li>
         ))}
       </ul>
+      <details className="fields">
+        <summary>Bring memories over from the old Stella</summary>
+        <p className="hint">Choose long_term.json for the memories, or chat_history.json for the chats. On Windows they are in %LOCALAPPDATA%\StellaAI\memory, on other computers in StellaAI/memory in your home folder. The old files stay as they are.</p>
+        <label className="field">File of the old Stella <input type="file" accept=".json,application/json" onChange={(event) => {
+          const file = event.target.files?.[0]
+          event.target.value = ''
+          if (file) void run(async () => { const said = await bringOver(host, await file.text()); setBrought(said) })
+        }} /></label>
+        {brought && <p role="status" className="callout">{brought}</p>}
+      </details>
     </Page>
   )
 }

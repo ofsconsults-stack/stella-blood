@@ -5,6 +5,7 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 const { STELLA_EXE, STELLA_MODEL } = process.env
 const PORT = 9333
 let app: ChildProcess
+let opened = 0
 let browser: Browser
 let page: Page
 
@@ -24,6 +25,7 @@ function explain(output: string) {
 /** Starts the app and connects to its window. */
 async function launch(...args: string[]) {
   let output = ''
+  const start = Date.now()
   app = spawn(STELLA_EXE!, args, {
     stdio: ['ignore', 'pipe', 'pipe'],
     env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}` },
@@ -34,7 +36,8 @@ async function launch(...args: string[]) {
     browser = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`)
     page = browser.contexts()[0]!.pages()[0]!
     await expect(page.getByRole('heading', { name: 'Stella', exact: true })).toBeVisible()
-  }).toPass({ timeout: 60_000 })
+    opened = Date.now() - start
+  }).toPass({ timeout: 60_000, intervals: [100] })
   await connected.catch((error) => { explain(output); throw error })
 }
 
@@ -204,6 +207,15 @@ test('skills reach files, settings, the key store and this computer, but not mor
   // The key of the device link stays with the Rust side.
   expect(await call('setting', { scope: 'link', key: 'keys' })).toHaveProperty('refused')
   expect(await call('read_page', { url: 'https://example.com' })).toMatchObject({ text: expect.stringContaining('Example Domain') })
+})
+
+test('it is light', async () => {
+  const script = `$all = Get-CimInstance Win32_Process; $ids = @(${app.pid}); do { $more = $all | Where-Object { $ids -contains $_.ParentProcessId -and $ids -notcontains $_.ProcessId } | ForEach-Object ProcessId; $ids += $more } while ($more)
+    $size = { param($list) [math]::Round(($list | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB) }
+    $own = Get-Process -Id ${app.pid}; "Stella and its model $(& $size $own) MB, its window $(& $size (Get-Process -Id ($ids | Where-Object { $_ -ne ${app.pid} }))) MB, $($ids.Count) processes"`
+  const { stdout } = spawnSync('powershell', ['-NoProfile', '-Command', script], { encoding: 'utf8', timeout: 60_000 })
+  notice('Weight', `${stdout.trim()}. The window was ready ${opened} ms after the start.`)
+  expect(stdout).toContain('processes')
 })
 
 test('a PDF is read and goes with a question', async () => {

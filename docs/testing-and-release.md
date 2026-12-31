@@ -39,7 +39,9 @@ Nothing goes to `Emma-Keaton/stella` before all of this is true. Until then all 
 - [ ] Security review of keys, pairing, approvals and the trading rules, with no serious finding open.
 - [ ] Trading: every market kind that ships has finished its four weeks on paper. Kinds that haven't ship on paper only.
 - [ ] Crash-free for two weeks of daily use on desktop and on mobile.
-- [ ] Updating from the old Stella keeps the user's data, and going back is possible.
+- [ ] Updating from the old Stella keeps the user's data, and going back is possible. On a computer, the page Memory brings memories and chats
+  over and leaves the old files as they are. It was tested with files in the old form, not yet with a real user's. The old phone app has another
+  id, so both can be installed, but Android lets no app read the other's chats. Settings and keys must be entered again.
 - [ ] Licences of all parts are listed in the app.
 - [ ] The owner has approved the push.
 

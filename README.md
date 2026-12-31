@@ -14,7 +14,7 @@ headless engine written in Blood, in one process, with no local servers.
 | `trading/` | [Trading lab](docs/trading-lab.md): price feeds, strategies, simulated money |
 | `contracts/` | Shared types |
 | `tools/` | Skill index and CI helpers |
-| `docs/` | [Voice](docs/voice.md), [device link](docs/device-link.md), [trading lab](docs/trading-lab.md), [skills](docs/skills-migration.md), [testing and release](docs/testing-and-release.md) |
+| `docs/` | [Voice](docs/voice.md), [device link](docs/device-link.md), [trading lab](docs/trading-lab.md), [skills](docs/skills-migration.md), [comparison with the old version](docs/comparison.md), [testing and release](docs/testing-and-release.md) |
 
 ## Android versions
 
