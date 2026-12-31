@@ -12,7 +12,7 @@ headless engine written in Blood, in one process, with no local servers.
 | `stella-mobile/` | React Native app and its own mobile skills | Not started |
 | `contracts/` | Shared types. Later the database schema | Started |
 | `tools/` | CI helpers, later the skill indexer | Phase 0 |
-| `docs/` | Designs and decisions: [voice](docs/voice.md), [device link](docs/device-link.md), [trading lab](docs/trading-lab.md), [skills](docs/skills-migration.md) | |
+| `docs/` | Designs and decisions: [voice](docs/voice.md), [device link](docs/device-link.md), [trading lab](docs/trading-lab.md), [skills](docs/skills-migration.md), [testing and release](docs/testing-and-release.md) | |
 
 ## Phase 0
 
@@ -21,6 +21,7 @@ Phase 0 decides whether Blood stays. It passes when all of these are true:
 - [x] The C interface test passes on Windows and Linux.
 - [x] A normal model and a K2 model give the same text through Blood as through llama.cpp directly.
 - [x] Blood adds less than 10% to the generation time.
+- [x] The C interface test and a small model run on Android 14, on the emulator, with both engines.
 - [ ] The benchmark runs on a real arm64 Android phone.
 - [ ] Tokens stream into React in a Tauri window and in a React Native screen.
 

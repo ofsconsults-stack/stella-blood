@@ -11,8 +11,8 @@ at commit `db14f97`:
 | **`smart_home_service`, `smart_home_providers`** | **The disabled copies are the real ones.** The enabled copies only list and count. Of the eight brands in the disabled copy, only Atomberg and Kasa are real. Hue, LG, Daikin, Tuya, Nest and SmartThings return invented devices and report success without doing anything | Rewritten as [`smart_home`](../desktop/skills/smart_home/SKILL.md) |
 | `openbb_market_data` | The disabled `SKILL.md` also has tags and an example prompt | Keep them when the skill is ported |
 
-`smart_home` was written new for this repo, from the brands' own protocols. Stella's old licence doesn't allow its code to be
-published on another host, and this repo is public. LG, Daikin, Tuya, Nest and SmartThings come back when they really work.
+`smart_home` was written new for this repo, from the brands' own protocols. The owner of the old repo has
+since allowed its code to be used here (2026-12-31). LG, Daikin, Tuya, Nest and SmartThings come back when they really work.
 
 Enabled skills that never load in the old app:
 
