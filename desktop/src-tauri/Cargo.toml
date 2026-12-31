@@ -9,6 +9,7 @@ tauri-build = "2.8"
 
 [dependencies]
 chat-format = { path = "../../rust/chat-format" }
+stella-store = { path = "../../rust/store" }
 libloading = "0.9"
 memmap2 = "0.9"
 serde = { version = "1", features = ["derive"] }
@@ -17,8 +18,3 @@ sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 tauri = "2.13"
 tauri-plugin-dialog = "2.9"
 tauri-plugin-opener = "2"
-
-[profile.release]
-codegen-units = 1
-lto = true
-strip = true

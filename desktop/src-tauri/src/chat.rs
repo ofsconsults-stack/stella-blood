@@ -3,6 +3,7 @@
 use crate::engine::{Canceller, GenParams, GenStats, Model, STOP_CANCELLED, STOP_CONTEXT_FULL, STOP_ERROR};
 use chat_format::{self as prompt, Message, Part, Splitter};
 use serde::Serialize;
+use stella_store::{Learned, Store};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -17,6 +18,7 @@ const MAX_REPLY: u32 = 2048;
 
 struct Inner {
     engines: PathBuf,
+    store: Result<Mutex<Store>, String>,
     model: Mutex<Option<Model>>,
     /// Separate from `model`, which is locked while a reply is being written.
     canceller: Mutex<Option<Canceller>>,
@@ -40,10 +42,20 @@ pub struct ModelView {
 #[derive(Serialize, Clone)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Event {
+    /// The chat that this reply is saved in.
+    Chat { id: i64, title: String },
+    Learned { learned: Learned },
     Thought { text: String },
     Answer { text: String },
     /// The oldest messages no longer fit.
     Forgot { messages: usize },
+}
+
+/// A finished reply, as it is saved.
+struct Reply {
+    thought: String,
+    answer: String,
+    done: Done,
 }
 
 #[derive(Serialize)]
@@ -56,6 +68,37 @@ pub struct Done {
 }
 
 impl Inner {
+    fn store(&self) -> Result<MutexGuard<'_, Store>, String> {
+        self.store.as_ref().map(lock).map_err(Clone::clone)
+    }
+
+    fn send(&self, chat: Option<i64>, question: &str, think_longer: bool, events: &Channel<Event>) -> Result<Done, String> {
+        if lock(&self.canceller).is_none() {
+            return Err("Open a model first.".into());
+        }
+        let (messages, turn) = {
+            let store = self.store()?;
+            for fact in stella_store::learn(question) {
+                if let Some(learned) = store.remember(&fact)? {
+                    let _ = events.send(Event::Learned { learned });
+                }
+            }
+            let messages = stella_store::messages(&store, chat, question)?;
+            let chat = match chat {
+                Some(id) => id,
+                None => {
+                    let new = store.new_chat(question)?;
+                    let _ = events.send(Event::Chat { id: new.id, title: new.title });
+                    new.id
+                }
+            };
+            (messages, store.ask(chat, question)?)
+        };
+        let reply = self.reply(messages, think_longer, events)?;
+        self.store()?.answer(turn, reply.thought.trim(), reply.answer.trim(), &reply.done)?;
+        Ok(reply.done)
+    }
+
     fn open(&self, path: &Path) -> Result<ModelView, String> {
         let mut slot = lock(&self.model);
         // The old model goes first: both may not fit in memory.
@@ -72,7 +115,7 @@ impl Inner {
         Ok(view)
     }
 
-    fn reply(&self, mut messages: Vec<Message>, think_longer: bool, events: Channel<Event>) -> Result<Done, String> {
+    fn reply(&self, mut messages: Vec<Message>, think_longer: bool, events: &Channel<Event>) -> Result<Reply, String> {
         let mut slot = lock(&self.model);
         let model = slot.as_mut().ok_or("Open a model first.")?;
         self.stop.store(false, Ordering::SeqCst);
@@ -82,7 +125,9 @@ impl Inner {
         loop {
             let text = prompt::render(&model.template, &model.bos, &messages, think_longer)?;
             let mut splitter = Splitter::new(&text);
+            let (mut thought, mut answer) = (String::new(), String::new());
             let mut show = |part, text: &str| {
+                if part == Part::Thought { &mut thought } else { &mut answer }.push_str(text);
                 let text = text.to_string();
                 let event = if part == Part::Thought { Event::Thought { text } } else { Event::Answer { text } };
                 if events.send(event).is_err() {
@@ -116,7 +161,8 @@ impl Inner {
             if forgotten > 0 {
                 let _ = events.send(Event::Forgot { messages: forgotten });
             }
-            return done(stats, first.map_or(0.0, |start| start.elapsed().as_secs_f64()));
+            let done = done(stats, first.map_or(0.0, |start| start.elapsed().as_secs_f64()))?;
+            return Ok(Reply { thought, answer, done });
         }
     }
 }
@@ -134,8 +180,14 @@ fn done(stats: GenStats, seconds: f64) -> Result<Done, String> {
 }
 
 impl Chat {
-    pub fn new(engines: PathBuf) -> Chat {
-        Chat(Arc::new(Inner { engines, model: Mutex::new(None), canceller: Mutex::new(None), stop: AtomicBool::new(false) }))
+    pub fn new(engines: PathBuf, store: Result<Store, String>) -> Chat {
+        let store = store.map(Mutex::new);
+        Chat(Arc::new(Inner { engines, store, model: Mutex::new(None), canceller: Mutex::new(None), stop: AtomicBool::new(false) }))
+    }
+
+    /// Runs short work on the user's chats and memories.
+    pub async fn with_store<T: Send + 'static>(&self, work: impl FnOnce(&Store) -> Result<T, String> + Send + 'static) -> Result<T, String> {
+        self.run(move |inner| work(&*inner.store()?)).await
     }
 
     /// Runs slow work away from the window's thread.
@@ -180,8 +232,14 @@ pub async fn choose_model(app: AppHandle, chat: State<'_, Chat>) -> Result<Optio
 }
 
 #[tauri::command]
-pub async fn send(messages: Vec<Message>, think_longer: bool, events: Channel<Event>, chat: State<'_, Chat>) -> Result<Done, String> {
-    chat.run(move |inner| inner.reply(messages, think_longer, events)).await
+pub async fn send(
+    chat_id: Option<i64>,
+    question: String,
+    think_longer: bool,
+    events: Channel<Event>,
+    chat: State<'_, Chat>,
+) -> Result<Done, String> {
+    chat.run(move |inner| inner.send(chat_id, &question, think_longer, &events)).await
 }
 
 #[tauri::command]

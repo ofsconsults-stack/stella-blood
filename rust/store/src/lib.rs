@@ -1,0 +1,298 @@
+//! Chats and memories, in one SQLite file on the user's device.
+
+mod context;
+mod learn;
+
+pub use context::messages;
+pub use learn::{Fact, learn};
+
+use rusqlite::{Connection, OptionalExtension, Row, params};
+use serde::Serialize;
+use std::path::Path;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+const VERSION: i64 = 1;
+
+pub type Result<T> = std::result::Result<T, String>;
+
+fn problem(error: rusqlite::Error) -> String {
+    format!("Stella's saved data could not be used: {error}")
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Chat {
+    pub id: i64,
+    pub title: String,
+    /// Milliseconds since 1970.
+    pub updated: i64,
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Turn {
+    pub id: i64,
+    pub question: String,
+    pub thought: String,
+    pub answer: String,
+    /// How the reply ended. Null if it was never finished.
+    pub done: serde_json::Value,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct Memory {
+    pub id: i64,
+    pub text: String,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct Learned {
+    pub memory: Memory,
+    /// What this memory said before.
+    pub replaced: Option<String>,
+}
+
+pub struct Store {
+    db: Connection,
+}
+
+fn now() -> i64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |time| time.as_millis() as i64)
+}
+
+fn title_from(question: &str) -> String {
+    let words: Vec<&str> = question.split_whitespace().take(9).collect();
+    let title: String = words.join(" ").chars().take(60).collect();
+    if title.is_empty() { "New chat".into() } else { title }
+}
+
+/// Every word becomes a quoted string, so nothing the user types is read as search syntax.
+fn search_terms(text: &str, join: &str, prefix: bool) -> String {
+    let words = text.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty()).take(12);
+    let end = if prefix { "\"*" } else { "\"" };
+    words.map(|word| format!("\"{word}{end}")).collect::<Vec<_>>().join(join)
+}
+
+fn memory(row: &Row) -> rusqlite::Result<Memory> {
+    Ok(Memory { id: row.get(0)?, text: row.get(1)? })
+}
+
+impl Store {
+    pub fn open(path: &Path) -> Result<Store> {
+        Store::set_up(Connection::open(path).map_err(problem)?)
+    }
+
+    pub fn in_memory() -> Result<Store> {
+        Store::set_up(Connection::open_in_memory().map_err(problem)?)
+    }
+
+    fn set_up(mut db: Connection) -> Result<Store> {
+        db.execute_batch("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;").map_err(problem)?;
+        let work = db.transaction().map_err(problem)?;
+        let version: i64 = work.query_row("PRAGMA user_version", [], |row| row.get(0)).map_err(problem)?;
+        if version > VERSION {
+            return Err("Your chats were saved by a newer version of Stella. Update Stella to open them.".into());
+        }
+        if version == 0 {
+            work.execute_batch(include_str!("schema.sql")).map_err(problem)?;
+        }
+        work.commit().map_err(problem)?;
+        Ok(Store { db })
+    }
+
+    fn list<T>(&self, sql: &str, values: impl rusqlite::Params, read: impl FnMut(&Row) -> rusqlite::Result<T>) -> Result<Vec<T>> {
+        let mut statement = self.db.prepare(sql).map_err(problem)?;
+        let rows = statement.query_map(values, read).map_err(problem)?;
+        rows.collect::<rusqlite::Result<Vec<T>>>().map_err(problem)
+    }
+
+    /// The newest chats, or those that contain every word of `search`.
+    pub fn chats(&self, search: &str) -> Result<Vec<Chat>> {
+        let read = |row: &Row| Ok(Chat { id: row.get(0)?, title: row.get(1)?, updated: row.get(2)? });
+        let terms = search_terms(search, " ", true);
+        if terms.is_empty() {
+            return self.list("SELECT id, title, updated FROM chats ORDER BY updated DESC, id DESC LIMIT 500", [], read);
+        }
+        self.list(
+            "SELECT id, title, updated FROM chats
+             WHERE instr(lower(title), lower(?2)) > 0
+                OR id IN (SELECT chat FROM turns WHERE id IN (SELECT rowid FROM turns_text WHERE turns_text MATCH ?1))
+             ORDER BY updated DESC, id DESC LIMIT 100",
+            params![terms, search.trim()],
+            read,
+        )
+    }
+
+    pub fn new_chat(&self, question: &str) -> Result<Chat> {
+        let (title, updated) = (title_from(question), now());
+        self.db.execute("INSERT INTO chats (title, updated) VALUES (?1, ?2)", params![title, updated]).map_err(problem)?;
+        Ok(Chat { id: self.db.last_insert_rowid(), title, updated })
+    }
+
+    pub fn rename_chat(&self, id: i64, title: &str) -> Result<()> {
+        let title = title.trim();
+        if title.is_empty() {
+            return Err("A chat needs a name.".into());
+        }
+        self.db.execute("UPDATE chats SET title = ?2 WHERE id = ?1", params![id, title]).map_err(problem)?;
+        Ok(())
+    }
+
+    pub fn delete_chat(&self, id: i64) -> Result<()> {
+        self.db.execute("DELETE FROM chats WHERE id = ?1", [id]).map_err(problem)?;
+        Ok(())
+    }
+
+    pub fn turns(&self, chat: i64) -> Result<Vec<Turn>> {
+        self.list("SELECT id, question, thought, answer, done FROM turns WHERE chat = ?1 ORDER BY id", [chat], |row| {
+            let done: Option<String> = row.get(4)?;
+            Ok(Turn {
+                id: row.get(0)?,
+                question: row.get(1)?,
+                thought: row.get(2)?,
+                answer: row.get(3)?,
+                done: done.and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default(),
+            })
+        })
+    }
+
+    /// Saves a question before its reply is written, so that it isn't lost if the app closes.
+    pub fn ask(&self, chat: i64, question: &str) -> Result<i64> {
+        self.db.execute("INSERT INTO turns (chat, question) VALUES (?1, ?2)", params![chat, question]).map_err(problem)?;
+        let turn = self.db.last_insert_rowid();
+        self.db.execute("UPDATE chats SET updated = ?2 WHERE id = ?1", params![chat, now()]).map_err(problem)?;
+        Ok(turn)
+    }
+
+    pub fn answer(&self, turn: i64, thought: &str, answer: &str, done: &impl Serialize) -> Result<()> {
+        let done = serde_json::to_string(done).map_err(|error| error.to_string())?;
+        self.db
+            .execute("UPDATE turns SET thought = ?2, answer = ?3, done = ?4 WHERE id = ?1", params![turn, thought, answer, done])
+            .map_err(problem)?;
+        Ok(())
+    }
+
+    /// Facts with a topic come first, then the newest.
+    pub fn memories(&self) -> Result<Vec<Memory>> {
+        self.list("SELECT id, text FROM memories ORDER BY topic IS NULL, updated DESC, id DESC", [], memory)
+    }
+
+    pub fn find_memories(&self, about: &str, limit: usize) -> Result<Vec<Memory>> {
+        let terms = search_terms(about, " OR ", false);
+        if terms.is_empty() {
+            return Ok(Vec::new());
+        }
+        self.list(
+            "SELECT m.id, m.text FROM memories_text t JOIN memories m ON m.id = t.rowid
+             WHERE memories_text MATCH ?1 ORDER BY bm25(memories_text) LIMIT ?2",
+            params![terms, limit as i64],
+            memory,
+        )
+    }
+
+    /// None if Stella knew this already.
+    pub fn remember(&self, fact: &Fact) -> Result<Option<Learned>> {
+        let text = fact.text.trim();
+        if text.is_empty() {
+            return Err("There is nothing to remember.".into());
+        }
+        let known = self.db.query_row("SELECT 1 FROM memories WHERE text = ?1", [text], |_| Ok(())).optional().map_err(problem)?;
+        if known.is_some() {
+            return Ok(None);
+        }
+        let old = self.db.query_row("SELECT id, text FROM memories WHERE topic = ?1", [&fact.topic], memory).optional().map_err(problem)?;
+        if let Some(old) = old {
+            self.edit_memory(old.id, text)?;
+            return Ok(Some(Learned { memory: Memory { id: old.id, text: text.into() }, replaced: Some(old.text) }));
+        }
+        self.db
+            .execute("INSERT INTO memories (topic, text, updated) VALUES (?1, ?2, ?3)", params![fact.topic, text, now()])
+            .map_err(problem)?;
+        Ok(Some(Learned { memory: Memory { id: self.db.last_insert_rowid(), text: text.into() }, replaced: None }))
+    }
+
+    pub fn edit_memory(&self, id: i64, text: &str) -> Result<()> {
+        let text = text.trim();
+        if text.is_empty() {
+            return Err("A memory can't be empty. Use Forget to remove it.".into());
+        }
+        self.db.execute("UPDATE memories SET text = ?2, updated = ?3 WHERE id = ?1", params![id, text, now()]).map_err(problem)?;
+        Ok(())
+    }
+
+    pub fn forget(&self, id: i64) -> Result<()> {
+        self.db.execute("DELETE FROM memories WHERE id = ?1", [id]).map_err(problem)?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn fact(topic: Option<&str>, text: &str) -> Fact {
+        Fact { topic: topic.map(String::from), text: text.into() }
+    }
+
+    #[test]
+    fn chats_survive_a_restart_and_can_be_searched() {
+        let path = std::env::temp_dir().join(format!("stella-test-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        {
+            let store = Store::open(&path).unwrap();
+            let chat = store.new_chat("  What is the\ncapital of France?  ").unwrap();
+            assert_eq!(chat.title, "What is the capital of France?");
+            let turn = store.ask(chat.id, "What is the capital of France?").unwrap();
+            store.answer(turn, "hm", "Paris, la Ville Lumière.", &json!({"tokens": 5})).unwrap();
+            let other = store.new_chat("Recipes").unwrap();
+            store.ask(other.id, "How do I bake bread?").unwrap();
+        }
+        let store = Store::open(&path).unwrap();
+        assert_eq!(store.chats("").unwrap().len(), 2);
+        let titles = |search: &str| store.chats(search).unwrap().into_iter().map(|chat| chat.title).collect::<Vec<_>>();
+        assert_eq!(titles("lumiere"), ["What is the capital of France?"]);
+        assert_eq!(titles("bak"), ["Recipes"]);
+        assert_eq!(titles("recip"), ["Recipes"]);
+        assert!(titles("bread paris").is_empty());
+        // Search syntax and quotes are only text.
+        assert!(titles("\"bread\" NOT (x* OR").is_empty());
+
+        let chat = store.chats("france").unwrap().remove(0);
+        let turns = store.turns(chat.id).unwrap();
+        assert_eq!((turns[0].thought.as_str(), &turns[0].done["tokens"]), ("hm", &json!(5)));
+        store.rename_chat(chat.id, "Geography").unwrap();
+        assert_eq!(titles("geog"), ["Geography"]);
+        store.delete_chat(chat.id).unwrap();
+        assert!(store.turns(chat.id).unwrap().is_empty());
+        assert!(titles("paris").is_empty());
+        drop(store);
+        for end in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{end}", path.display()));
+        }
+    }
+
+    #[test]
+    fn a_question_without_an_answer_is_kept() {
+        let store = Store::in_memory().unwrap();
+        let chat = store.new_chat("Hi").unwrap();
+        store.ask(chat.id, "Hi").unwrap();
+        let turns = store.turns(chat.id).unwrap();
+        assert_eq!((turns[0].question.as_str(), turns[0].answer.as_str(), turns[0].done.is_null()), ("Hi", "", true));
+    }
+
+    #[test]
+    fn a_new_fact_replaces_the_old_one_on_the_same_topic() {
+        let store = Store::in_memory().unwrap();
+        let first = store.remember(&fact(Some("city"), "I live in Lagos")).unwrap().unwrap();
+        assert_eq!(first.replaced, None);
+        assert_eq!(store.remember(&fact(Some("city"), "I live in Lagos")).unwrap(), None);
+        let second = store.remember(&fact(Some("city"), "I live in Abuja")).unwrap().unwrap();
+        assert_eq!(second.replaced.as_deref(), Some("I live in Lagos"));
+        store.remember(&fact(None, "I am allergic to peanuts")).unwrap();
+        store.remember(&fact(None, "My sister is called Ngozi")).unwrap();
+        assert_eq!(store.memories().unwrap().len(), 3);
+        assert_eq!(store.find_memories("Which peanut snacks?", 5).unwrap()[0].text, "I am allergic to peanuts");
+        store.forget(second.memory.id).unwrap();
+        assert!(store.find_memories("Lagos Abuja", 5).unwrap().is_empty());
+        assert!(store.remember(&fact(None, "  ")).is_err());
+    }
+}

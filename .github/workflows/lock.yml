@@ -1,0 +1,25 @@
+# Keeps Cargo.lock in step with the Cargo.toml files, so that every build uses the same library versions.
+name: lock
+on:
+  push:
+    branches: [main]
+    paths: ["**/Cargo.toml", ".github/workflows/lock.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  lock:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          cargo metadata --format-version 1 > /dev/null
+          git add Cargo.lock
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update Cargo.lock"
+          git push
