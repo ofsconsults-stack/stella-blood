@@ -14,6 +14,7 @@
       "allowBackup": false,
       "softwareKeyboardLayoutMode": "resize",
       "permissions": ["INTERNET", "ACCESS_NETWORK_STATE", "RECORD_AUDIO"],
+      "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW", "android.permission.READ_EXTERNAL_STORAGE", "android.permission.WRITE_EXTERNAL_STORAGE", "android.permission.VIBRATE"],
       "adaptiveIcon": { "backgroundColor": "#141226", "foregroundImage": "./assets/icon-front.png" }
     },
     "web": { "bundler": "metro", "output": "single", "favicon": "./assets/icon.png" },

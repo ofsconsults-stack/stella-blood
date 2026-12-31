@@ -185,7 +185,33 @@ test('skills reach files, settings, the key store and this computer, but not mor
   expect(await native('connect_cloud', { provider: 'openai', access: { key: 'not-a-key', address: '' } })).toEqual({ refused: expect.stringMatching(/key/i) })
   expect(await call('system_info')).toMatchObject({ cores: expect.any(Number), disks: expect.arrayContaining([expect.anything()]) })
   expect(await call('read_page', { url: 'http://127.0.0.1:9333/json/version' })).toHaveProperty('refused')
+
+  // Programs of this computer.
+  const programs: string[] = await native('programs')
+  notice('Programs', `${programs.length}: ${programs.slice(0, 30).join(', ')}`)
+  expect(programs.length).toBeGreaterThan(5)
+  expect(await native('open_program', { name: 'C:/Windows/System32/cmd.exe' })).toHaveProperty('refused')
+  expect(await native('close_program', { name: 'explorer' })).toEqual({ refused: expect.stringContaining('belongs to the system') })
+  expect(await native('open_program', { name: 'notepad' })).toMatch(/notepad/i)
+  await expect.poll(() => native('close_program', { name: 'notepad' }), { timeout: 20_000 }).toMatch(/notepad/i)
+  // A command that is not what it looks like is refused before anyone is asked.
+  expect(await native('run_command', { command: 'echo \u202e hi' })).toEqual({ refused: expect.stringContaining('hidden signs') })
+  expect(await native('plan_folder', { folder: 'C:/Windows' })).toHaveProperty('refused')
+  expect(await native('plan_folder', { folder: 'downloads' })).toEqual(expect.any(Array))
+
+  // The key of the device link stays with the Rust side.
+  expect(await call('setting', { scope: 'link', key: 'keys' })).toHaveProperty('refused')
   expect(await call('read_page', { url: 'https://example.com' })).toMatchObject({ text: expect.stringContaining('Example Domain') })
+})
+
+test('the device link turns on and shows a code', async () => {
+  await page.getByRole('button', { name: 'Devices' }).click()
+  await page.getByRole('switch', { name: 'Device link' }).click()
+  await page.getByRole('button', { name: 'Show code' }).click()
+  await expect(page.getByText(/^[A-Z0-9]{5}-[A-Z0-9]{5}$/)).toBeVisible()
+  await page.screenshot({ path: '../test-results/devices.png' })
+  await page.getByRole('switch', { name: 'Device link' }).click()
+  await expect(page.getByText(/^[A-Z0-9]{5}-[A-Z0-9]{5}$/)).toHaveCount(0)
 })
 
 test('chats, memories and the last model survive a restart', async () => {

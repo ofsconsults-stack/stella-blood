@@ -57,9 +57,14 @@ test.beforeAll(async () => {
 test.afterEach(async ({}, { status, title }) => {
   if (status === 'passed' || !device) return
   await picture(`failed ${title}`.replace(/\W+/g, '-')).catch(() => {})
-  const log = await shell('logcat -d -t 400 ReactNativeJS:V *:W').catch(String)
-  const lines = `${await shell(`pidof ${APP}; dumpsys window | grep -E "mCurrentFocus|mFocusedApp"; logcat -d -t 60 --pid=$(pidof ${APP})`).catch(String)}\n${log}`.split('\n').filter((line) => /^\d+$|mCurrentFocus|mFocusedApp|app\.stella|AndroidRuntime|ReactNative|stella|DEBUG|linker|FATAL|UnsatisfiedLink/i.test(line)).slice(-40).join('\n')
-  console.log(process.env.CI ? `\n::error title=What Android said::${lines.slice(-3500).replaceAll('%', '%25').replaceAll('\r', '').replaceAll('\n', '%0A')}` : lines)
+  const ask = (command: string) => shell(command).catch(String)
+  // An app that has ended is explained in the list of crashes and in that of ended apps, which Android has since version 11.
+  const crash = (await ask('logcat -b crash -d -v brief')).split('\n').filter((line) => !/beginning of/.test(line)).slice(0, 45).join('\n')
+  const ended = (await ask(`dumpsys activity exit-info ${APP}`)).split('\n').filter((line) => /reason=|description=|status=/.test(line)).slice(0, 4).join('\n')
+  const running = await ask(`pidof ${APP}`)
+  const own = running.trim() ? await ask(`logcat -d -v brief -t 40 --pid=${running.trim()}`) : (await ask('logcat -d -v brief -t 3000')).split('\n').filter((line) => /app\.stella|AndroidRuntime|libc |DEBUG|linker|ReactNative/.test(line)).slice(0, 25).join('\n')
+  const lines = [`Process: ${running.trim() || 'ended'}`, ended, crash, own].filter(Boolean).join('\n')
+  console.log(process.env.CI ? `\n::error title=What Android said::${lines.slice(0, 3800).replaceAll('%', '%25').replaceAll('\r', '').replaceAll('\n', '%0A')}` : lines)
 })
 
 test.afterAll(async () => { await device?.close() })
@@ -131,6 +136,17 @@ test('all skills are listed', async () => {
   await device.fill(named('Search skills'), 'weather')
   await device.wait(named('Weather'))
   await picture('6-skills')
+})
+
+test('the device link turns on and shows a code', async () => {
+  test.skip(!STELLA_ENGINE, 'The rules of the link are in the engine.')
+  await tap('More')
+  await tap('Devices')
+  await tap('Device link')
+  await tap('Show code')
+  await see(/^[A-Z0-9]{5}-[A-Z0-9]{5}$/)
+  await picture('7-devices')
+  await tap('Device link')
 })
 
 test('a model is downloaded, loaded, and answers', async () => {

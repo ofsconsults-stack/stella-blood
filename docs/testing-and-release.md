@@ -8,14 +8,15 @@
 | Engine on Windows and Linux | Interface test and benchmark | Every push |
 | Engine on Android | The same two, on Google's Android emulator | Every push |
 | Skills and price feeds | Node's test runner | Every push |
-| Desktop app | [Playwright](https://playwright.dev), connected to the app's web view on Windows | Once there is a window |
-| Mobile app | [Maestro](https://maestro.dev) on the Android emulator | Once there is a screen |
-| Web pages inside the mobile app | Playwright's Android support, which is experimental | If needed |
+| Screens of both apps | [Playwright](https://playwright.dev) with a pretend model, in all sizes from a small phone to an ultrawide screen, light and dark | Every push |
+| Desktop app | Playwright, connected to the installed app on Windows, with a real model. On macOS and Linux the installed app answers a question, and its window must open | Every push |
+| Mobile app | Playwright's Android driver, which taps and types in the installed app on Google's emulator | Every push |
 
-**Why not Playwright for the whole mobile app?** On Android it can only control Chrome and web views. React Native draws the
-phone's own buttons and text, which Playwright can't see. Maestro can: it taps, types, waits and takes screenshots.
+The Android driver of Playwright is experimental, but it does see the buttons and texts of React Native. The emulator is free and
+open source. 64-bit ARM apps only run on its images from Android 11 on. The app for Android 7 is therefore built for x86 and without the
+engine, which tests everything but local models, voice chats and the device link on that version.
 
-Each mobile test run will keep its screenshots, a recording and the system log, so that a failure can be looked at.
+The pictures of the last run on each emulator are on the branches `ci-pictures-24`, `-30` and `-34`.
 
 ## What an emulator can't show
 

@@ -37,24 +37,28 @@ Two kinds of skills:
 - **Guides** have only a `SKILL.md`. Its text goes to the model with the request. Most of the old "advisor" skills
   returned the same sentence for every question. They became guides with real instructions.
 
-### Not built yet
+### Left out
 
-| Old skills | Waits for |
+| Old skills | Why |
 |---|---|
-| `sound_check`, `stella_voice`, `sound_check` | The voice phase (docs/voice.md) |
-| `pdf_document`, `pdf`, `pdf_processing` | Reading and making PDF files needs a library that also works on phones |
-| `hummingbot_backtest`, `hummingbot_installer`, `hummingbot_live_trade`, `hummingbot_paper_trade`, `hummingbot_strategy_learn`, `openbb_options_data`, `stella_trading`, `stella_trading_orderflow`, `wallet_connector`, `whale_watcher_cex`, `stella_trading` | The trading lab (docs/trading-lab.md). `stocks`, `crypto` and `trade_journal` already cover prices, indicators and practice trades |
-| `calendar_scheduler`, `google_workspace`, `send_message`, `spotify_controller`, `upload_video`, `youtube_video`, `spotify_mcp`, `email_client` | These need the user's own account. The way there is an MCP server from the Hub page. None has been tried with a real account yet |
-| `browser_control`, `claude_code`, `cmd_control`, `computer_control`, `computer_settings`, `desktop_control`, `game_updater`, `kill_process`, `open_app`, `reminder`, `screen_process`, `smart_organizer`, `dependency_manager` | Starting programs, moving the mouse, reminders and the like. They need their own safety rules |
-| `call_screening`, `mobile_autopilot`, `battery_optimizer`, `device_control`, `geofence_manager`, `sensor_reader`, `sms_manager`, `termux_manager` | The mobile app |
-| `auto_heal`, `rollback` | The release phase |
-| `nvidia_api`, `cloud_ai_provider_api_reference` | Stella runs on local models only for now |
-| `self_evolution` | After the trading lab |
-| `world_watch` | `earthquakes`, `flights`, `news` and `space_station` have the data. The map is missing |
+| `hummingbot_installer`, `hummingbot_live_trade`, `wallet_connector` | Trades with real money. The [trading lab](trading-lab.md) uses simulated money until a strategy is better than luck |
+| `screen_process` | Needs a model that sees pictures |
+| `call_screening` | Android gives this only to the phone app that the user has chosen |
+| `mobile_autopilot`, `geofence_manager`, `sensor_reader` | Need an app that always runs. Phones stop apps in the background |
+| `termux_manager` | Needs another app from outside the store |
+| `game_updater` | Stores update games by themselves |
+| `upload_video` | Posting needs an account. An MCP server from the Hub page can do it |
 | `guitar_lyrics` | The free services hand out lyrics without a license |
 
 ### Changed on purpose
 
+- **Nothing is sent or bought by Stella itself.** `messages`, `calendar` and `play` open your own app or page with everything filled in, and you
+  press the last button. To let Stella read your mail or calendar, connect a server on the Hub page. None has been tried with a real account yet.
+- `terminal` shows every command in a window of the system, which no text from a model can answer. The old `cmd_control` ran them unseen.
+- `apps` opens only what is in the start menu. `tidy` only moves files in Downloads and Desktop, and can undo it.
+- `teach` replaces `self_evolution`. The old skill let a model change Stella's code. Now Stella learns only what you teach it.
+- Options data (`market_flow`) is for BTC and ETH only. The free source for stock options refuses programs.
+- `auto_heal` and `rollback`: Stella keeps a daily copy of chats and settings, and uses it if the file is damaged.
 - **Attack tools** (`red_hawk`, `xerosploit`, `breacher`, `striker`, `rang3r`, `recon_dog`, `recon_spider`, `infoga`,
   `dracnmap`, `nmap`, `pentagi_orchestrator`, `pentest_lab`): the old skills only downloaded other people's tools. They are now one
   guide, `security_testing`, that plans tests which the owner has allowed. Stella doesn't scan or attack by itself.
@@ -76,4 +80,4 @@ Two kinds of skills:
 | Memory, database | `rust/store` |
 | `packages/contracts`, `-types`, `-skills`, `-mcp`, `-db` | `contracts/`, `skills/`, `shared/mcp`, `rust/store` |
 | `packages/stella-acp`, `-adapters`, MCP server (Stella as a tool for other programs) | Not built |
-| Undo, updater, wake word, GUI control, email, newsletter, job board | Not built |
+| Updater, wake word, control of the mouse, newsletter, job board | Not built |

@@ -3,18 +3,25 @@
 A personal AI assistant for desktop (Tauri + React) and mobile (React Native). Both run on one
 headless engine written in Blood, in one process, with no local servers.
 
-| Folder | What it holds | State |
-|---|---|---|
-| `core/` | Blood engine: models, token streaming, voice turns, device link rules, paper trading | Phase 0 |
-| `core/engine/` | C bridge to llama.cpp, C interface test, benchmark | Phase 0 |
-| `desktop/` | Tauri app: `src/` is the screen, `src-tauri/` the Rust host, `skills/` the desktop skills | Chats, memory, skills and background agents |
-| `shared/agent/` | The agent loop, for desktop and mobile | Used by the desktop app |
-| `rust/` | Rust libraries that desktop and mobile share | Chat formats, saved chats and memory |
-| `trading/` | Price feeds for the trading lab | Stage 1 |
-| `stella-mobile/` | React Native app and its own mobile skills | Not started |
-| `contracts/` | Shared types. Later the database schema | Started |
-| `tools/` | CI helpers, later the skill indexer | Phase 0 |
-| `docs/` | Designs and decisions: [voice](docs/voice.md), [device link](docs/device-link.md), [trading lab](docs/trading-lab.md), [skills](docs/skills-migration.md), [testing and release](docs/testing-and-release.md) | |
+| Folder | What it holds |
+|---|---|
+| `core/` | Blood engine: models, token streaming, voice turns, device link rules, paper trading. `core/engine/` is its C bridge to llama.cpp |
+| `desktop/` | Tauri app: `src/` is the screen, `src-tauri/` the Rust host |
+| `stella-mobile/` | React Native app for phones and tablets, Android 7 and newer |
+| `shared/` | What both apps share: agents, chats, models, cloud providers, Hub, voice, device link, design |
+| `rust/` | Rust libraries that both apps share: `app` (all commands), `store`, `chat-format`, `device`, `link`, `voice`, `mobile` |
+| `skills/` | Skills for all apps, with an index for each platform |
+| `trading/` | [Trading lab](docs/trading-lab.md): price feeds, strategies, simulated money |
+| `contracts/` | Shared types |
+| `tools/` | Skill index and CI helpers |
+| `docs/` | [Voice](docs/voice.md), [device link](docs/device-link.md), [trading lab](docs/trading-lab.md), [skills](docs/skills-migration.md), [testing and release](docs/testing-and-release.md) |
+
+## Android versions
+
+| Phone | Works |
+|---|---|
+| 64-bit ARM, Android 7 or newer | Everything |
+| 32-bit | Not supported. The Blood engine only exists for 64-bit ARM |
 
 ## Phase 0
 
@@ -25,7 +32,8 @@ Phase 0 decides whether Blood stays. It passes when all of these are true:
 - [x] Blood adds less than 10% to the generation time.
 - [x] The C interface test and a small model run on Android 14, on the emulator, with both engines.
 - [ ] The benchmark runs on a real arm64 Android phone.
-- [ ] Tokens stream into React in a Tauri window and in a React Native screen.
+- [x] Tokens stream into React in a Tauri window.
+- [ ] Tokens stream into a React Native screen.
 
 Measured on GitHub's machines on 2026-12-31, 2 threads, tokens per second:
 
@@ -73,6 +81,17 @@ npm ci
 npm run dev -w desktop   # in a browser, with a pretend model
 npm run e2e -w desktop
 ```
+
+## Work on the phone app
+
+```sh
+cd stella-mobile
+npm ci
+npx expo start --web                  # in a browser, with a pretend model
+npm run e2e -- --project=screen
+```
+
+`.github/workflows/mobile.yml` builds the Android app and tests it on emulators.
 
 ### Add a skill
 
