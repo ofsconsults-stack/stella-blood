@@ -5,7 +5,8 @@ import type { AppHost, LocalModel } from '../../../shared/host.ts'
 import { best, fit, modelFiles, searchModels, sizeOf, suggestions, type Fit, type FoundModel, type ModelFile, type Recommended } from '../../../shared/models/library.ts'
 import { providers, type Download, type Provider } from '../../../shared/models/models.ts'
 import { textOf } from '../../../shared/chat.ts'
-import { Badge, Button, Busy, Callout, Card, Cards, Choice, Confirm, Field, Page, Progress, Section, Sheet, styles, wideCard, Words, type BadgeKind } from '../parts/ui.tsx'
+import { Badge, Button, Busy, Callout, Card, Cards, Choice, Confirm, Field, Page, Progress, Section, styles, wideCard, Words, type BadgeKind } from '../parts/ui.tsx'
+import { Sheet } from '../parts/Sheet.tsx'
 import { CloudList } from '../parts/ModelPicker.tsx'
 
 const FIT: Record<Fit, [string, BadgeKind]> = { good: ['Fits well', 'good'], tight: ['Tight fit', 'warning'], no: ['Too big', 'problem'] }
@@ -217,7 +218,7 @@ function Connect({ provider: { id, name, about, keys }, models, host, onClose }:
     models.connect(id, { key: key.trim(), address: address.trim() }).then(onClose, (error) => { setProblem(textOf(error)); setBusy(false) })
   }
   return (
-    <Sheet title={`Connect ${name}`} onClose={onClose}>
+    <Sheet scrolls title={`Connect ${name}`} onClose={onClose}>
       <Words color="soft">{about}. The key stays in the key store of this device.</Words>
       {own && <Field label="Address" placeholder="http://192.168.1.5:11434/v1" value={address} onChangeText={setAddress} autoCapitalize="none" autoCorrect={false} inputMode="url" autoFocus />}
       <Field label={own ? 'Key, if it needs one' : 'API key'} value={key} onChangeText={setKey} secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="off" autoFocus={!own} problem={problem} />

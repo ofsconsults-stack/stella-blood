@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type PressableProps, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native'
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type PressableProps, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Path } from 'react-native-svg'
 import { icons, type IconName } from '../../../shared/design/icons.ts'
@@ -169,23 +169,6 @@ export function PageHead({ title, about, onBack }: { title: string; about: strin
 
 export function Section({ title, right, children }: { title: string; right?: ReactNode; children: ReactNode }) {
   return <View role="region" aria-label={title} style={styles.section}><View style={styles.sectionHead}><Heading level={3}>{title}</Heading>{right}</View>{children}</View>
-}
-
-/** Comes up from the edge on phones, and stands in the middle of larger screens. The back button closes it. */
-export function Sheet({ title, onClose, children }: { title: string; onClose(): void; children: ReactNode }) {
-  const { colors } = useLook()
-  const { bottom, top } = useSafeAreaInsets()
-  return (
-    <Modal transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent aria-label={title}>
-      <Pressable style={styles.shade} onPress={onClose} aria-hidden tabIndex={-1} />
-      <View pointerEvents="box-none" style={[styles.sheetPlace, { paddingTop: top + 24 }]}>
-        <View style={[styles.sheet, { backgroundColor: colors.ground, borderColor: colors.line, paddingBottom: bottom + 16 }]}>
-          <View style={styles.sectionHead}><Heading level={3}>{title}</Heading><IconButton icon="close" name="Close" onPress={onClose} /></View>
-          {children}
-        </View>
-      </View>
-    </Modal>
-  )
 }
 
 export function Busy({ children }: { children: string }) {

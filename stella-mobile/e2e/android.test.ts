@@ -4,10 +4,11 @@ import { mkdirSync, statSync } from 'node:fs'
 /** Set STELLA_APK to the built app, and STELLA_ENGINE if it has an engine for this device. */
 const { STELLA_APK, STELLA_ENGINE } = process.env
 const APP = 'app.stella.mobile'
+const FIRST = 'the app opens'
 const PICTURES = '../test-results/pictures'
 let device: AndroidDevice
-
-test.describe.configure({ mode: 'serial' })
+/** After a failed test, Playwright starts anew. The next test then needs the app opened. */
+let fresh = true
 
 /** Shows a result on the page of the build. */
 function notice(title: string, text: string) {
@@ -36,6 +37,12 @@ async function find(name: string | RegExp, tries = 12) {
   throw new Error(`${name} is not on this page.`)
 }
 
+/** The tabs hide while there is a keyboard. Back closes it, and nothing else then. */
+async function go(tab: string) {
+  if (/mInputShown=true/.test(await shell('dumpsys input_method'))) await shell('input keyevent 4')
+  await tap(tab)
+}
+
 async function open() {
   await shell(`am force-stop ${APP}`)
   const said = await shell(`am start -W -n ${APP}/.MainActivity`)
@@ -60,6 +67,11 @@ test.beforeAll(async () => {
   await shell('logcat -c')
 })
 
+test.beforeEach(async ({}, { title }) => {
+  if (fresh && title !== FIRST) await open()
+  fresh = false
+})
+
 test.afterEach(async ({}, { status, title }) => {
   if (status === 'passed' || !device) return
   await picture(`failed ${title}`.replace(/\W+/g, '-')).catch(() => {})
@@ -75,7 +87,7 @@ test.afterEach(async ({}, { status, title }) => {
 
 test.afterAll(async () => { await device?.close() })
 
-test('the app opens', async () => {
+test(FIRST, async () => {
   const first = await open()
   await see('Choose a model to start', 60_000)
   await picture('1-welcome')
@@ -85,13 +97,13 @@ test('the app opens', async () => {
 })
 
 test('memories survive closing the app, and the back button works', async () => {
-  await tap('More')
+  await go('More')
   await tap('Memory')
   await device.fill(named('Something to remember'), 'My name is Zebulon')
   await tap('Remember')
   await see('My name is Zebulon')
   await open()
-  await tap('More')
+  await go('More')
   await tap('Memory')
   await see('My name is Zebulon')
   await picture('2-memory')
@@ -102,13 +114,13 @@ test('memories survive closing the app, and the back button works', async () => 
 })
 
 test('dark colors and large text are kept', async () => {
-  await tap('More')
+  await go('More')
   await tap('Settings')
   await tap('Dark')
   await tap('Large')
   await open()
   await picture('3-dark')
-  await tap('More')
+  await go('More')
   await tap('Settings')
   await device.wait({ ...named('Dark'), checked: true })
   await tap('System')
@@ -116,12 +128,13 @@ test('dark colors and large text are kept', async () => {
 })
 
 test('a provider refuses a wrong key', async () => {
-  await tap('Models')
+  await go('Models')
   await tap('Cloud')
   await device.fill(named('Search providers'), 'groq')
   await find('Connect Groq')
   await tap('Connect Groq')
   await device.fill(named('API key'), 'not-a-key')
+  await picture('4-key-above-the-keyboard')
   await tap('Connect')
   await see(/key/i, 40_000)
   await see(/refused this key/, 40_000)
@@ -130,7 +143,7 @@ test('a provider refuses a wrong key', async () => {
 })
 
 test('servers are found in the public registry', async () => {
-  await tap('More')
+  await go('More')
   await tap('Hub')
   await device.fill(named('Search for servers'), 'github')
   await tap('Search')
@@ -139,7 +152,7 @@ test('servers are found in the public registry', async () => {
 })
 
 test('all skills are listed', async () => {
-  await tap('Skills')
+  await go('Skills')
   await device.fill(named('Search skills'), 'weather')
   await device.wait(named('Weather'))
   await picture('6-skills')
@@ -147,7 +160,7 @@ test('all skills are listed', async () => {
 
 test('the device link turns on and shows a code', async () => {
   test.skip(!STELLA_ENGINE, 'The rules of the link are in the engine.')
-  await tap('More')
+  await go('More')
   await tap('Devices')
   await tap('Device link')
   await tap('Show code')
@@ -159,7 +172,7 @@ test('the device link turns on and shows a code', async () => {
 test('a model is downloaded, loaded, and answers', async () => {
   test.skip(!STELLA_ENGINE, 'This build has no engine.')
   test.setTimeout(1_500_000)
-  await tap('Models')
+  await go('Models')
   await tap('This device')
   await find('Download Qwen3.5 0.8B')
   await tap('Download Qwen3.5 0.8B')
@@ -169,7 +182,7 @@ test('a model is downloaded, loaded, and answers', async () => {
   await tap('Load', 600_000)
   await device.wait(words('In use'), { timeout: 180_000 })
   await picture('7-models')
-  await tap('Chat')
+  await go('Chat')
   await ask('What is the capital of France? Answer in one short sentence.')
   await picture('8-answer')
   await see(/Paris/)
@@ -190,7 +203,7 @@ test('it uses a skill, and the chat is still there after closing the app', async
 })
 
 test('it turns with the device', async () => {
-  await tap('Chat')
+  await go('Chat')
   await shell('settings put system accelerometer_rotation 0')
   await shell('settings put system user_rotation 1')
   await device.wait(named('Models'))

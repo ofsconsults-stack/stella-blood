@@ -12,7 +12,8 @@ import { useLook } from './look.tsx'
 import { Approval } from './parts/Approval.tsx'
 import { ModelPicker } from './parts/ModelPicker.tsx'
 import { Star } from './parts/Star.tsx'
-import { Callout, Icon, IconButton, Page, Sheet, styles, Words } from './parts/ui.tsx'
+import { Callout, Icon, IconButton, Page, styles, Words } from './parts/ui.tsx'
+import { Sheet, Sheets, useSheetOpen } from './parts/Sheet.tsx'
 import { AgentsScreen } from './screens/Agents.tsx'
 import { ChatScreen } from './screens/Chat.tsx'
 import { Chats } from './screens/Chats.tsx'
@@ -51,6 +52,7 @@ export function App({ host }: { host: AppHost }) {
   const [screen, setScreen] = useState<Screen>('chat')
   const [chats, setChats] = useState(false)
   const [notice, setNotice] = useState('')
+  const sheet = useSheetOpen()
   const [typing, setTyping] = useState(false)
   const usable = models.current() !== null && opening === ''
   const onProblem = (error: unknown) => setNotice(textOf(error))
@@ -96,43 +98,47 @@ export function App({ host }: { host: AppHost }) {
   const shown = notice || problem
 
   return (
-    <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: colors.ground, paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }}>
-      <View style={{ flex: 1, flexDirection: 'row' }}>
-        {rail && <View role="tablist" style={{ width: 88, paddingTop: 10, gap: 4, alignItems: 'center', backgroundColor: colors.sunken, borderRightWidth: 1, borderRightColor: colors.line }}><TallStar />{tabs}</View>}
-        {wide && screen === 'chat' && <View style={{ width: 290, padding: 12, borderRightWidth: 1, borderRightColor: colors.line }}><Chats chat={chat} host={host} onOpen={() => {}} onProblem={onProblem} /></View>}
-        <View style={styles.grow}>
-          {screen === 'chat' && (
-            <View style={[styles.row, { minHeight: 56, paddingHorizontal: 6, justifyContent: 'space-between', gap: 4 }]}>
-              {wide ? <View /> : <IconButton icon="menu" name="Chats" onPress={() => setChats(true)} />}
-              {(ready || opening) ? <ModelPicker models={models} disabled={busy} onManage={() => setScreen('models')} onProblem={onProblem} /> : <View />}
-              <IconButton icon="newChat" name="New chat" disabled={busy} onPress={newChat} />
-            </View>
-          )}
-          {!!shown && <View style={{ padding: 10 }}><Callout kind="problem" icon="alert" action={<IconButton icon="close" name="Close this message" color="problem" onPress={() => { setNotice(''); models.dismiss() }} />}>{shown}</Callout></View>}
-          {/* The chat stays, so that a draft and the place in a long reply are kept. */}
-          <View style={screen === 'chat' ? styles.grow : { display: 'none' }}><ChatScreen {...{ assistant, chat, host, voice, onProblem }} onModels={() => setScreen('models')} /></View>
-          {screen === 'models' && <ModelsScreen {...{ models, host, onProblem }} />}
-          {screen === 'skills' && <SkillsScreen {...{ assistant, host, onProblem }} />}
-          {screen === 'agents' && <AgentsScreen {...{ assistant, link, onProblem }} ready={usable} />}
-          {screen === 'hub' && <HubScreen hub={assistant.hub} onBack={back} onProblem={onProblem} />}
-          {screen === 'memory' && <MemoryScreen key={memories} host={host} onBack={back} />}
-          {screen === 'devices' && <DevicesScreen {...{ link, host }} onBack={back} />}
-          {screen === 'settings' && <SettingsScreen {...{ assistant, host, voice, onProblem }} onBack={back} />}
-          {screen === 'more' && (
-            <Page title="More" about="Everything else in Stella.">
-              <View style={{ gap: 10 }}>{MORE.map(({ screen: to, name, icon, about }) => (
-                <Pressable key={to} role="button" aria-label={name} onPress={() => setScreen(to)} android_ripple={{ color: colors.tint }} style={({ pressed }) => [styles.card, styles.row, { gap: 16, backgroundColor: colors.raised, borderColor: colors.line, opacity: pressed ? 0.75 : 1 }]}>
-                  <Icon name={icon} color="violet" /><View style={styles.grow}><Words strong>{name}</Words><Words size={14} color="soft">{about}</Words></View><Icon name="right" size={18} color="soft" />
-                </Pressable>
-              ))}</View>
-            </Page>
-          )}
-          <Approval assistant={assistant} onProblem={onProblem} />
+    <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: colors.ground }}><View style={{ flex: 1 }}>
+      {/* What lies behind a sheet can't be used, also not with a screen reader. */}
+      <View aria-hidden={sheet} style={{ flex: 1, paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }}>
+        <View style={{ flex: 1, flexDirection: 'row' }}>
+          {rail && <View role="tablist" style={{ width: 88, paddingTop: 10, gap: 4, alignItems: 'center', backgroundColor: colors.sunken, borderRightWidth: 1, borderRightColor: colors.line }}><TallStar />{tabs}</View>}
+          {wide && screen === 'chat' && <View style={{ width: 290, padding: 12, borderRightWidth: 1, borderRightColor: colors.line }}><Chats chat={chat} host={host} onOpen={() => {}} onProblem={onProblem} /></View>}
+          <View style={styles.grow}>
+            {screen === 'chat' && (
+              <View style={[styles.row, { minHeight: 56, paddingHorizontal: 6, justifyContent: 'space-between', gap: 4 }]}>
+                {wide ? <View /> : <IconButton icon="menu" name="Chats" onPress={() => setChats(true)} />}
+                {(ready || opening) ? <ModelPicker models={models} disabled={busy} onManage={() => setScreen('models')} onProblem={onProblem} /> : <View />}
+                <IconButton icon="newChat" name="New chat" disabled={busy} onPress={newChat} />
+              </View>
+            )}
+            {!!shown && <View style={{ padding: 10 }}><Callout kind="problem" icon="alert" action={<IconButton icon="close" name="Close this message" color="problem" onPress={() => { setNotice(''); models.dismiss() }} />}>{shown}</Callout></View>}
+            {/* The chat stays, so that a draft and the place in a long reply are kept. */}
+            <View style={screen === 'chat' ? styles.grow : { display: 'none' }}><ChatScreen {...{ assistant, chat, host, voice, onProblem }} onModels={() => setScreen('models')} /></View>
+            {screen === 'models' && <ModelsScreen {...{ models, host, onProblem }} />}
+            {screen === 'skills' && <SkillsScreen {...{ assistant, host, onProblem }} />}
+            {screen === 'agents' && <AgentsScreen {...{ assistant, link, onProblem }} ready={usable} />}
+            {screen === 'hub' && <HubScreen hub={assistant.hub} onBack={back} onProblem={onProblem} />}
+            {screen === 'memory' && <MemoryScreen key={memories} host={host} onBack={back} />}
+            {screen === 'devices' && <DevicesScreen {...{ link, host }} onBack={back} />}
+            {screen === 'settings' && <SettingsScreen {...{ assistant, host, voice, onProblem }} onBack={back} />}
+            {screen === 'more' && (
+              <Page title="More" about="Everything else in Stella.">
+                <View style={{ gap: 10 }}>{MORE.map(({ screen: to, name, icon, about }) => (
+                  <Pressable key={to} role="button" aria-label={name} onPress={() => setScreen(to)} android_ripple={{ color: colors.tint }} style={({ pressed }) => [styles.card, styles.row, { gap: 16, backgroundColor: colors.raised, borderColor: colors.line, opacity: pressed ? 0.75 : 1 }]}>
+                    <Icon name={icon} color="violet" /><View style={styles.grow}><Words strong>{name}</Words><Words size={14} color="soft">{about}</Words></View><Icon name="right" size={18} color="soft" />
+                  </Pressable>
+                ))}</View>
+              </Page>
+            )}
+            <Approval assistant={assistant} onProblem={onProblem} />
+          </View>
         </View>
+        {rail ? <View style={{ height: insets.bottom }} /> : !typing && <View role="tablist" style={{ flexDirection: 'row', paddingBottom: insets.bottom, borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.ground }}>{tabs}</View>}
       </View>
-      {rail ? <View style={{ height: insets.bottom }} /> : !typing && <View role="tablist" style={{ flexDirection: 'row', paddingBottom: insets.bottom, borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.ground }}>{tabs}</View>}
       {chats && <Sheet title="Chats" onClose={() => setChats(false)}><Chats chat={chat} host={host} onOpen={() => { setScreen('chat'); setChats(false) }} onProblem={onProblem} /></Sheet>}
-    </KeyboardAvoidingView>
+      <Sheets />
+    </View></KeyboardAvoidingView>
   )
 }
 

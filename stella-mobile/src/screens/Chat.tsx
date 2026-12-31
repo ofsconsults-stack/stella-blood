@@ -12,7 +12,8 @@ import { useLook } from '../look.tsx'
 import { Markdown } from '../parts/Markdown.tsx'
 import { Star } from '../parts/Star.tsx'
 import { More, Steps } from '../parts/Steps.tsx'
-import { Busy, Button, Callout, Heading, Icon, IconButton, Progress, Sheet, styles, Words } from '../parts/ui.tsx'
+import { Busy, Button, Callout, Heading, Icon, IconButton, Progress, styles, Words } from '../parts/ui.tsx'
+import { Sheet } from '../parts/Sheet.tsx'
 
 interface Props { assistant: Assistant; chat: Chat; host: AppHost; voice: Voice; onModels(): void; onProblem(error: unknown): void }
 
@@ -106,7 +107,7 @@ export function ChatScreen({ assistant, chat, host, voice, onModels, onProblem }
         </View>
       )}
       {picking && (
-        <Sheet title="Attach" onClose={() => setPicking(false)}>
+        <Sheet scrolls title="Attach" onClose={() => setPicking(false)}>
           <Words color="soft">It goes with every message of this chat until you remove it. Only some cloud models can see pictures.</Words>
           <Button icon="picture" label="Picture" onPress={() => attach('picture')} />
           <Button icon="file" label="PDF or text file" onPress={() => attach('file')} />

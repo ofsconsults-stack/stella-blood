@@ -4,7 +4,8 @@ import { sizeOf } from '../../../shared/models/library.ts'
 import type { Voice, VoiceState } from '../../../shared/voice/voice.ts'
 import { useLook } from '../look.tsx'
 import { Star } from './Star.tsx'
-import { Button, Callout, Field, Icon, Progress, Sheet, styles, Toggle, TOUCH, Words } from './ui.tsx'
+import { Button, Callout, Field, Icon, Progress, styles, Toggle, TOUCH, Words } from './ui.tsx'
+import { Sheet } from './Sheet.tsx'
 
 const SAYS: Record<VoiceState['phase'], string> = { off: '', asleep: '', starting: 'Getting ready', waiting: 'Say something', hearing: 'Listening', thinking: 'Thinking', speaking: 'Speaking' }
 

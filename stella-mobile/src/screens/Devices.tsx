@@ -3,7 +3,8 @@ import { Share, View } from 'react-native'
 import { SHARE, type AppHost, type LinkedDevice } from '../../../shared/host.ts'
 import type { Link } from '../../../shared/link/link.ts'
 import { More } from '../parts/Steps.tsx'
-import { Badge, Button, Callout, Card, Cards, Confirm, Field, Page, Section, Sheet, styles, Toggle, wideCard, Words } from '../parts/ui.tsx'
+import { Badge, Button, Callout, Card, Cards, Confirm, Field, Page, Section, styles, Toggle, wideCard, Words } from '../parts/ui.tsx'
+import { Sheet } from '../parts/Sheet.tsx'
 
 const KINDS: [keyof typeof SHARE, string][] = [['memory', 'Memory'], ['chats', 'Chats'], ['tasks', 'Tasks for agents'], ['files', 'Files and texts']]
 
@@ -113,7 +114,7 @@ function SendSheet({ device, link, host, onClose }: { device: LinkedDevice; link
   useEffect(() => { host.files().then(setFiles, () => {}) }, [host])
   const send = async (work: Promise<boolean>) => { setBusy(true); if (await work) onClose(); setBusy(false) }
   return (
-    <Sheet title={`Send to ${device.name}`} onClose={onClose}>
+    <Sheet scrolls title={`Send to ${device.name}`} onClose={onClose}>
       <Field label="Text or link" multiline value={text} onChangeText={setText} />
       <Button kind="main" label="Send text" disabled={!text.trim() || busy} onPress={() => { void send(link.sendText(device.id, text)) }} />
       {!!problem && <Callout kind="problem">{problem}</Callout>}

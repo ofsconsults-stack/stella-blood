@@ -4,7 +4,8 @@ import type { CloudModel } from '../../../shared/host.ts'
 import { sizeOf } from '../../../shared/models/library.ts'
 import { providerName, type Models } from '../../../shared/models/models.ts'
 import { useLook } from '../look.tsx'
-import { Badge, Busy, Button, Field, Icon, Sheet, styles, Words } from './ui.tsx'
+import { Badge, Busy, Button, Field, Icon, styles, Words } from './ui.tsx'
+import { Sheet } from './Sheet.tsx'
 
 /** Shows which model answers and where, and changes it. */
 export function ModelPicker({ models, disabled, onManage, onProblem }: { models: Models; disabled: boolean; onManage(): void; onProblem(error: unknown): void }) {

@@ -119,14 +119,19 @@ test('a long reply can be stopped at once, and the chat goes on', async () => {
 test('a long reply arrives whole', async () => {
   const run = Array.from({ length: 100 }, (_, i) => i + 1).join()
   let answer = ''
-  // Replies are chosen by chance, and a small model sometimes stops after "1". This tests the app, not the model.
-  for (let attempt = 1; attempt <= 4; attempt++) {
+  // Replies are chosen by chance, and a small model sometimes stops after "1", or writes "1, 2, 3, ..., 100". This tests
+  // the app, not the model, so it is asked in different ways. One reply must still arrive with every number.
+  const questions = [
+    'Count from 1 to 100. Write every number on its own line and skip none.',
+    'Write out all the numbers from 1 to 100, separated by commas. Never write "...", I need the full list: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12',
+    'Make a numbered list of 100 lines. Line 1 is "1", line 2 is "2", and so on until line 100. Write all 100 lines.',
+  ]
+  for (let attempt = 1; attempt <= 9; attempt++) {
     await page.getByRole('button', { name: 'New chat' }).click()
-    answer = await ask('Count from 1 to 100. Write every number and skip none.')
+    answer = await ask(questions[attempt % 3]!)
     notice('Long reply', `Attempt ${attempt}: ${await lastFootnote()}. Ends: ${answer.slice(-100)}`)
     if ((answer.match(/\d+/g) ?? []).map(Number).join().includes(run)) return
   }
-  expect(answer).toContain('100')
   throw new Error('No reply had all numbers')
 })
 
