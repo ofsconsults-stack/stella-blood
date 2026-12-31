@@ -1,5 +1,7 @@
 import { _android, expect, test, type AndroidDevice, type AndroidSelector } from '@playwright/test'
-import { mkdirSync, statSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 
 /** Set STELLA_APK to the built app, and STELLA_ENGINE if it has an engine for this device. */
 const { STELLA_APK, STELLA_ENGINE } = process.env
@@ -15,7 +17,9 @@ function notice(title: string, text: string) {
   console.log(process.env.CI ? `\n::notice title=${title}::${text.replaceAll('%', '%25').replace(/\s+/g, ' ')}` : `${title}: ${text}`)
 }
 const shell = async (command: string) => (await device.shell(command)).toString().trim()
-const picture = (name: string) => device.screenshot({ path: `${PICTURES}/${name}.png` })
+/** Files go through adb itself: up to Android 7, the way that Playwright sends them treats them as text and breaks them. */
+const adb = (...args: string[]) => execFileSync('adb', args, { timeout: 120_000, maxBuffer: 1e8 })
+const picture = async (name: string) => writeFileSync(`${PICTURES}/${name}.png`, adb('exec-out', 'screencap', '-p'))
 const named = (desc: string | RegExp): AndroidSelector => ({ pkg: APP, desc })
 const words = (text: string | RegExp): AndroidSelector => ({ pkg: APP, text })
 /** A button may only turn active a moment after a field was filled. */
@@ -61,9 +65,13 @@ async function ask(question: string) {
 test.beforeAll(async () => {
   test.setTimeout(180_000)
   mkdirSync(PICTURES, { recursive: true })
-  device = (await _android.devices())[0]!
+  // `npx playwright install android` puts the driver here.
+  const drivers = process.env.PLAYWRIGHT_BROWSERS_PATH ?? `${homedir()}/.cache/ms-playwright`
+  const driver = readdirSync(drivers).find((name) => /^android-\d+$/.test(name))
+  if (!driver) throw new Error('Run "npx playwright install android" first.')
+  for (const file of [`${drivers}/${driver}/android-driver.apk`, `${drivers}/${driver}/android-driver-target.apk`, STELLA_APK!]) adb('install', '-r', '-t', file)
+  device = (await _android.devices({ omitDriverInstall: true }))[0]!
   device.setDefaultTimeout(30_000)
-  await device.installApk(STELLA_APK!)
   await shell('logcat -c')
 })
 
