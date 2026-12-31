@@ -49,8 +49,17 @@ async function ask(question: string) {
   const count = await page.getByTestId('footnote').count()
   await box().fill(question)
   await page.keyboard.press('Enter')
-  await expect(page.getByTestId('footnote')).toHaveCount(count + 1, { timeout: 180_000 })
+  // Either the reply is done, or it says what went wrong.
+  await expect(page.getByTestId('footnote').nth(count).or(page.getByRole('alert')).first()).toBeVisible({ timeout: 180_000 })
+  await expect(page.getByRole('alert')).toHaveCount(0)
   return (await page.locator('.answer').last().innerText()).trim()
+}
+
+const lastFootnote = () => page.getByTestId('footnote').last().innerText()
+
+/** Shows a result on the page of the build. */
+function notice(title: string, text: string) {
+  console.log(process.env.CI ? `\n::notice title=${title}::${text.replaceAll('%', '%25').replace(/\s+/g, ' ')}` : `${title}: ${text}`)
 }
 
 test('a real model answers, without its thoughts or markers in the answer', async () => {
@@ -59,8 +68,7 @@ test('a real model answers, without its thoughts or markers in the answer', asyn
   console.log('Answer:', answer)
   expect(answer).toContain('Paris')
   expect(answer).not.toMatch(/<\|?\/?ifm|im_end/)
-  const footnote = await page.getByTestId('footnote').last().innerText()
-  if (process.env.CI) console.log(`::notice title=Desktop app::"${answer.slice(0, 200).replaceAll('\n', ' ')}" (${footnote})`)
+  notice('First answer', `"${answer.slice(0, 200)}" (${await lastFootnote()})`)
   await page.screenshot({ path: '../test-results/first-answer.png' })
 })
 
@@ -70,15 +78,28 @@ test('it remembers the chat', async () => {
   expect(answer).toContain('Paris')
 })
 
-test('a long reply can be stopped at once', async () => {
-  await box().fill('Write a very long story about a dragon, at least two thousand words.')
+test('a long reply can be stopped at once, and the chat goes on', async () => {
+  const count = await page.getByTestId('footnote').count()
+  await box().fill('Count from 1 to 1000. Write every number on its own line and skip none.')
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible()
-  await expect(page.locator('.reply').last().locator('.answer, details')).not.toHaveCount(0)
-  await page.waitForTimeout(3000)
+  const reply = page.getByTestId('reply').last()
+  // The first words of the reply, whether thought or answer.
+  await expect(reply.locator('details, .answer > *').first()).toBeVisible({ timeout: 60_000 })
   const start = Date.now()
   await page.getByRole('button', { name: 'Stop' }).click()
-  await expect(page.getByTestId('footnote').last()).toContainText('Stopped', { timeout: 10_000 })
-  expect(Date.now() - start).toBeLessThan(3000)
+  await expect(page.getByTestId('footnote')).toHaveCount(count + 1, { timeout: 10_000 })
+  const seconds = (Date.now() - start) / 1000
+  await expect(page.getByTestId('footnote').last()).toContainText('Stopped')
+  expect(seconds).toBeLessThan(3)
   await page.screenshot({ path: '../test-results/stopped.png' })
+  notice('Stop', `took ${seconds.toFixed(2)} s`)
+  await ask('What is the capital of Italy? Answer in one short sentence.')
+})
+
+test('a long reply ends without an error', async () => {
+  await page.getByRole('button', { name: 'New chat' }).click()
+  const answer = await ask('Write a very long story about a dragon, at least two thousand words.')
+  const thoughts = await page.getByTestId('reply').last().locator('details p').textContent({ timeout: 1000 }).catch(() => '')
+  notice('Long reply', `${answer.length} characters of answer, ${thoughts?.length} of thoughts. ${await lastFootnote()}. Starts: ${answer.slice(0, 150)} Ends: ${answer.slice(-150)}`)
+  expect(answer.length).toBeGreaterThan(200)
 })
