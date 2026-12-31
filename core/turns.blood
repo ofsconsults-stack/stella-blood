@@ -1,0 +1,103 @@
+/// Decides whose turn it is to speak. The host feeds it Silero's speech probability for every audio
+/// frame and tinyasr's end-of-turn score, and does what the returned action says.
+namespace stella_core
+
+pub const TURN_WAITING: u32 = 0
+pub const TURN_USER: u32 = 1
+pub const TURN_THINKING: u32 = 2
+pub const TURN_STELLA: u32 = 3
+/// Stella is speaking softly, because the user may be interrupting.
+pub const TURN_DUCKED: u32 = 4
+
+pub const DO_NOTHING: u32 = 0
+pub const DO_LISTEN: u32 = 1
+/// The user is done: send the text to the model.
+pub const DO_REPLY: u32 = 2
+/// The user went on talking before the reply was spoken: drop the reply and add to the same message.
+pub const DO_KEEP_LISTENING: u32 = 3
+pub const DO_LOWER_VOLUME: u32 = 4
+pub const DO_RESTORE_VOLUME: u32 = 5
+/// A real interruption: stop speaking and generating, and listen.
+pub const DO_STOP_SPEAKING: u32 = 6
+
+/// `value` is a probability that this frame is speech.
+pub const HEAR_FRAME: u32 = 0
+/// `value` is a probability that the sentence is complete.
+pub const HEAR_SENTENCE_END: u32 = 1
+pub const HEAR_REPLY_STARTED: u32 = 2
+pub const HEAR_REPLY_ENDED: u32 = 3
+
+const SPEECH: f32 = 0.5
+const SILENCE: f32 = 0.35
+/// Higher while Stella speaks, because some of its own voice gets back into the microphone.
+const SPEECH_OVER_STELLA: f32 = 0.7
+const START_MS: u32 = 96
+/// "Uh-huh" is shorter than this, an interruption is longer.
+const INTERRUPT_MS: u32 = 450
+const FALSE_ALARM_MS: u32 = 500
+/// How long a pause lasts before Stella answers.
+const PAUSE_COMPLETE_MS: u32 = 320
+const PAUSE_UNKNOWN_MS: u32 = 1000
+const PAUSE_UNFINISHED_MS: u32 = 2200
+const MAX_FRAME_MS: u32 = 1000
+
+@repr(C) @derive(Copy, Eq, Show)
+pub struct Turn {
+    pub state: u32
+    pub speech_ms: u32
+    pub silence_ms: u32
+    /// 0 is unknown, 1 is complete, 2 is unfinished.
+    pub sentence: u32
+}
+
+priv fn go(mut t: Turn, state: u32, action: u32) -> u32 {
+    t = Turn { state, speech_ms: 0, silence_ms: 0, sentence: 0 }
+    action
+}
+
+pub fn turn_step(mut t: Turn, event: u32, value: f32, ms: u32) -> u32 {
+    if event == HEAR_SENTENCE_END {
+        // Only counts during a pause. Speech that follows clears it.
+        if t.state == TURN_USER && t.silence_ms > 0 { t.sentence = if value > 0.5 { 1 } else { 2 } }
+        return DO_NOTHING
+    }
+    if event == HEAR_REPLY_STARTED {
+        // A reply that starts while the user talks was cancelled too late.
+        return if t.state == TURN_USER { DO_STOP_SPEAKING } else { go(mut t, TURN_STELLA, DO_NOTHING) }
+    }
+    if event == HEAR_REPLY_ENDED {
+        if t.state == TURN_DUCKED { return go(mut t, TURN_USER, DO_LISTEN) }
+        return if t.state == TURN_USER { DO_NOTHING } else { go(mut t, TURN_WAITING, DO_NOTHING) }
+    }
+    if event != HEAR_FRAME { return DO_NOTHING }
+
+    let frame = std.num.min(ms, MAX_FRAME_MS)
+    let over_stella = t.state == TURN_STELLA || t.state == TURN_DUCKED
+    let speech = value >= if over_stella { SPEECH_OVER_STELLA } else { SPEECH }
+    if speech {
+        t.speech_ms = std.num.min(t.speech_ms, 3_600_000) + frame
+        t.silence_ms = 0
+        t.sentence = 0
+    } else if value < SILENCE {
+        t.silence_ms = std.num.min(t.silence_ms, 3_600_000) + frame
+        // A click is not the start of a sentence.
+        if t.state != TURN_USER && t.state != TURN_DUCKED { t.speech_ms = 0 }
+    }
+
+    if t.state == TURN_USER {
+        let pause = if t.sentence == 1 { PAUSE_COMPLETE_MS }
+            else if t.sentence == 2 { PAUSE_UNFINISHED_MS }
+            else { PAUSE_UNKNOWN_MS }
+        return if t.silence_ms >= pause { go(mut t, TURN_THINKING, DO_REPLY) } else { DO_NOTHING }
+    }
+    if t.state == TURN_DUCKED {
+        if t.speech_ms >= INTERRUPT_MS { return go(mut t, TURN_USER, DO_STOP_SPEAKING) }
+        return if t.silence_ms >= FALSE_ALARM_MS { go(mut t, TURN_STELLA, DO_RESTORE_VOLUME) } else { DO_NOTHING }
+    }
+    if t.speech_ms < START_MS { return DO_NOTHING }
+    if t.state == TURN_STELLA {
+        t.state = TURN_DUCKED
+        return DO_LOWER_VOLUME
+    }
+    go(mut t, TURN_USER, if t.state == TURN_THINKING { DO_KEEP_LISTENING } else { DO_LISTEN })
+}

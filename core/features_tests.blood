@@ -1,0 +1,210 @@
+namespace stella_core
+
+priv fn hear(mut t: Turn, p: f32, ms: u32) -> u32 {
+    let last = DO_NOTHING
+    for _ in 0..ms / 32 {
+        let action = turn_step(mut t, HEAR_FRAME, p, 32)
+        if action != DO_NOTHING { last = action }
+    }
+    last
+}
+
+priv fn turn(state: u32) -> Turn { Turn { state, speech_ms: 0, silence_ms: 0, sentence: 0 } }
+
+test "a finished sentence is answered sooner than an unfinished one" {
+    let t = turn(TURN_WAITING)
+    assert hear(mut t, 0.9, 960) == DO_LISTEN
+    let done = t
+    let _ = hear(mut t, 0.1, 64)
+    let _ = turn_step(mut t, HEAR_SENTENCE_END, 0.9, 0)
+    assert hear(mut t, 0.1, 288) == DO_REPLY
+    let _ = hear(mut done, 0.1, 64)
+    let _ = turn_step(mut done, HEAR_SENTENCE_END, 0.2, 0)
+    assert hear(mut done, 0.1, 1600) == DO_NOTHING
+    assert hear(mut done, 0.1, 640) == DO_REPLY
+}
+
+test "a pause for thought does not end the turn" {
+    let t = turn(TURN_WAITING)
+    let _ = hear(mut t, 0.9, 640)
+    let _ = hear(mut t, 0.1, 64)
+    let _ = turn_step(mut t, HEAR_SENTENCE_END, 0.9, 0)
+    // The user goes on, so the old end-of-sentence score no longer counts.
+    assert hear(mut t, 0.9, 320) == DO_NOTHING
+    assert hear(mut t, 0.1, 640) == DO_NOTHING
+    assert t.state == TURN_USER
+}
+
+test "an uh-huh does not stop Stella, an interruption does" {
+    let t = turn(TURN_STELLA)
+    assert hear(mut t, 0.9, 256) == DO_LOWER_VOLUME
+    assert hear(mut t, 0.1, 512) == DO_RESTORE_VOLUME
+    assert t.state == TURN_STELLA
+    assert hear(mut t, 0.9, 640) == DO_STOP_SPEAKING
+    assert t.state == TURN_USER
+}
+
+test "Stella's own voice in the microphone does not interrupt it" {
+    let t = turn(TURN_STELLA)
+    assert hear(mut t, 0.6, 3200) == DO_NOTHING
+}
+
+test "a click is not speech, and talking on drops the reply" {
+    let t = turn(TURN_WAITING)
+    assert hear(mut t, 0.9, 64) == DO_NOTHING
+    let _ = hear(mut t, 0.1, 32)
+    assert hear(mut t, 0.9, 64) == DO_NOTHING
+    let t = turn(TURN_THINKING)
+    assert hear(mut t, 0.9, 128) == DO_KEEP_LISTENING
+    assert turn_step(mut t, HEAR_REPLY_STARTED, 0.0, 0) == DO_STOP_SPEAKING
+}
+
+test "stamps keep rising when the clock goes back" (seed: u64, mut random: std.Tape) {
+    let last = 0u64
+    for _ in 0..20 {
+        let now = random.pick(2_000_000_000_000)
+        let stamp = next_stamp(last, now)
+        assert stamp > last
+        last = stamp
+    }
+}
+
+test "a device with a wrong clock can't win forever" {
+    let now = 1_800_000_000_000u64
+    assert stamp_ok(next_stamp(0, now + 60_000), now)
+    assert !stamp_ok(next_stamp(0, now + 3_600_000), now)
+}
+
+test "devices agree whatever order changes arrive in" (seed: u64, mut random: std.Tape) {
+    let versions: Vec<Version> = []
+    for i in 0..6 { versions.push(Version { stamp: random.pick(3), device: i }) }
+    let a = versions[0]
+    for i in 1..6 { if wins(versions[i], a) { a = versions[i] } }
+    let b = versions[5]
+    for i in 0..5 { if wins(versions[4 - i], b) { b = versions[4 - i] } }
+    assert a == b
+}
+
+test "secrets are never shared, other kinds need both sides" {
+    let all = std.u32.MAX
+    assert !may_share(SHARE_SECRETS, all, all)
+    assert !may_share(SHARE_SECRETS | SHARE_MEMORY, all, all)
+    assert may_share(SHARE_MEMORY, SHARE_MEMORY | SHARE_TASKS, SHARE_MEMORY)
+    assert !may_share(SHARE_MEMORY, SHARE_MEMORY, SHARE_TASKS)
+}
+
+priv fn device(id: u64, speed: u32, battery: u32, flags: u32) -> Device {
+    Device { id, free_bytes: 4 * GIB, abilities: 3, tokens_per_second: speed, battery_percent: battery, flags, running_tasks: 0 }
+}
+
+test "heavy work goes to the plugged-in computer" {
+    let task = Task { need_bytes: GIB, abilities: 1, transfer_bytes: 1000, heavy: 1, reserved: 0 }
+    let phone = device(1, 8, 40, CAN_UNMETERED)
+    let pc = device(2, 20, 100, CAN_PLUGGED_IN | CAN_UNMETERED)
+    assert pick_device([phone, pc], task, 0) == 1
+    assert pick_device([phone], task, 0) == NO_DEVICE
+    let quick = task
+    quick.heavy = 0
+    // Two phones that are about as fast: the task stays where it is.
+    assert pick_device([phone, device(3, 10, 90, CAN_UNMETERED)], quick, 0) == 0
+    let large = quick
+    large.transfer_bytes = 50_000_000
+    assert pick_device([phone, device(3, 90, 90, 0)], large, 0) == 0
+    let special = quick
+    special.abilities = 4
+    assert pick_device([phone, pc], special, 0) == NO_DEVICE
+}
+
+test "a deferred task is finished once, by whoever holds it" {
+    let c = Claim { device: 0, until_ms: 0, attempt: 0, state: TASK_QUEUED }
+    assert claim(mut c, 1, 1000, 500)
+    assert !claim(mut c, 2, 1400, 500)
+    assert claim(mut c, 2, 1500, 500)
+    assert !finish(mut c, 1, 1)
+    assert finish(mut c, 2, 2)
+    assert !finish(mut c, 2, 2)
+    assert !claim(mut c, 1, 9000, 500)
+}
+
+test "products larger than 64 bits are divided exactly" {
+    assert mul_div(10_000_000_000_000, 250_000_000, 100_000_000, false) == .Some(25_000_000_000_000)
+    assert mul_div(1_000_000_000_000_000_000, 999_999_999_999_999_999, 1_000_000_000_000_000_000, false) == .Some(999_999_999_999_999_999)
+    assert mul_div(10, 1, 3, true) == .Some(4)
+    assert mul_div(MAX_AMOUNT, 2, 1, false) == .None
+    assert mul_div(1, 1, 0, false) == .None
+}
+
+test "mul_div agrees with plain arithmetic" (seed: u64, mut random: std.Tape) {
+    let a = random.pick(4_000_000_000)
+    let b = random.pick(4_000_000_000)
+    let d = 1 + random.pick(1_000_000)
+    let expected = a * b / d
+    if expected <= MAX_AMOUNT { assert mul_div(a, b, d, false) == .Some(expected) }
+    else { assert mul_div(a, b, d, false) == .None }
+}
+
+
+priv fn coin() -> Market { Market { scale: 1, lot: 1, min_value: 1000, fee_bps: 10, slippage_bps: 5 } }
+priv fn account(cash: u64) -> PaperAccount {
+    PaperAccount { cash, day_start: cash, max_day_loss: cash / 20, fees: 0, stopped: 0, trades: 0 }
+}
+priv fn flat() -> Position { Position { quantity: 0, cost: 0, profit: 0, loss: 0 } }
+priv fn no_fill() -> Fill { Fill { quantity: 0, value: 0, fee: 0 } }
+
+test "a large order pays the worse prices further down the book" {
+    let a = account(10_000_000)
+    let p = flat()
+    let f = no_fill()
+    let m = coin()
+    m.slippage_bps = 0
+    let asks = [Level { price: 100, quantity: 50 }, Level { price: 110, quantity: 50 }, Level { price: 200, quantity: 900 }]
+    assert paper_order(mut a, mut p, m, BUY, 150, 150, asks, mut f) == ORDER_OK
+    assert f == Fill { quantity: 100, value: 10_500, fee: 11 }
+    assert a.cash == 10_000_000 - 10_511
+    assert p.cost == 10_511
+}
+
+test "orders that can't be filled change nothing" {
+    let a = account(5000)
+    let p = flat()
+    let f = no_fill()
+    let asks = [Level { price: 100, quantity: 1000 }]
+    let before = a
+    assert paper_order(mut a, mut p, coin(), BUY, 60, 0, asks, mut f) == ORDER_NO_CASH
+    assert paper_order(mut a, mut p, coin(), SELL, 10, 0, asks, mut f) == ORDER_NO_POSITION
+    assert paper_order(mut a, mut p, coin(), BUY, 5, 0, asks, mut f) == ORDER_TOO_SMALL
+    assert paper_order(mut a, mut p, coin(), BUY, 20, 90, asks, mut f) == ORDER_NOT_FILLED
+    assert paper_order(mut a, mut p, coin(), 2, 20, 0, asks, mut f) == ORDER_BAD
+    assert a == before
+    assert p == flat()
+}
+
+test "the daily loss limit stops buying but not selling" {
+    let a = account(100_000)
+    let p = flat()
+    let f = no_fill()
+    let book = [Level { price: 100, quantity: 1000 }]
+    assert paper_order(mut a, mut p, coin(), BUY, 500, 0, book, mut f) == ORDER_OK
+    assert !paper_check(mut a, 95_001)
+    assert paper_check(mut a, 95_000)
+    assert paper_check(mut a, 100_000)
+    assert paper_order(mut a, mut p, coin(), BUY, 100, 0, book, mut f) == ORDER_STOPPED
+    assert paper_order(mut a, mut p, coin(), SELL, 500, 0, book, mut f) == ORDER_OK
+    paper_new_day(mut a, a.cash)
+    assert paper_order(mut a, mut p, coin(), BUY, 100, 0, book, mut f) == ORDER_OK
+}
+
+test "money never appears from nowhere" (seed: u64, mut random: std.Tape) {
+    let start = 1_000_000_000u64
+    let a = account(start)
+    let p = flat()
+    let f = no_fill()
+    for _ in 0..12 {
+        // The price never moves, so every trade can only lose the fee and the slippage.
+        let book = [Level { price: 977, quantity: 1 + random.pick(5000) }]
+        let side = if random.pick(2) == 0 { BUY } else { SELL }
+        let _ = paper_order(mut a, mut p, coin(), side, 1 + random.pick(8000), 0, book, mut f)
+        assert a.cash + p.quantity * 977 <= start
+        assert a.cash + p.cost + p.loss == start + p.profit
+    }
+}

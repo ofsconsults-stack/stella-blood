@@ -16,7 +16,13 @@ case "$file" in
   *.zip) unzip -q "vendor/$file" -d vendor/blood ;;
   *) tar -xzf "vendor/$file" -C vendor/blood ;;
 esac
-bin=$(dirname "$(find "$PWD/vendor/blood" -type f \( -path '*/bin/blood' -o -path '*/bin/blood.exe' \) | head -1)")
+exe=$(find "$PWD/vendor/blood" -type f \( -name blood -o -name blood.exe \) | head -1)
+if [ -z "$exe" ]; then
+  echo "::error::no blood binary in $file, which holds: $(find vendor/blood -maxdepth 3 | head -20 | tr '\n' ' ')"
+  exit 1
+fi
+chmod +x "$exe"
+bin=$(dirname "$exe")
 "$bin/blood" --version
 if [ -n "${GITHUB_PATH:-}" ]; then
   if command -v cygpath >/dev/null; then cygpath -w "$bin" >> "$GITHUB_PATH"; else echo "$bin" >> "$GITHUB_PATH"; fi

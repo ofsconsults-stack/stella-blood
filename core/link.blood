@@ -1,0 +1,140 @@
+/// Rules for linked devices: which copy of a record wins, what may be shared, and which device does a
+/// task. Finding devices, pairing and encryption are the host's job.
+namespace stella_core
+
+/// A stamp is the time in milliseconds times 65536, plus a counter. Stamps keep the order of changes
+/// even when the clocks of two devices differ a little.
+const COUNTER: u64 = 65_536
+const MAX_MS: u64 = 281_474_976_710_655
+/// A stamp from further ahead means that the other device's clock is wrong.
+const MAX_AHEAD_MS: u64 = 300_000
+
+/// The stamp for a change made here now. `last` is the newest stamp this device has seen.
+pub fn next_stamp(last: u64, now_ms: u64) -> u64 {
+    let now = std.num.min(now_ms, MAX_MS) * COUNTER
+    if now > last { now } else if last < std.u64.MAX { last + 1 } else { last }
+}
+
+/// False for a stamp so far ahead that it would win over every later change.
+pub fn stamp_ok(stamp: u64, now_ms: u64) -> bool {
+    stamp / COUNTER <= std.num.min(now_ms, MAX_MS - MAX_AHEAD_MS) + MAX_AHEAD_MS
+}
+
+/// Which copy of a record to keep. Every device gets the same answer, whatever arrives first.
+/// A deletion is a version like any other, so an old copy can't bring a record back.
+@repr(C) @derive(Copy, Eq, Show)
+pub struct Version {
+    pub stamp: u64
+    pub device: u64
+}
+
+pub fn wins(theirs: Version, mine: Version) -> bool {
+    if theirs.stamp != mine.stamp { theirs.stamp > mine.stamp } else { theirs.device > mine.device }
+}
+
+pub const SHARE_MEMORY: u32 = 1
+pub const SHARE_CHATS: u32 = 2
+pub const SHARE_FILES: u32 = 4
+pub const SHARE_TASKS: u32 = 8
+pub const SHARE_CLIPBOARD: u32 = 16
+/// Keys, passwords and wallet secrets. Never leaves a device, whatever the settings say.
+pub const SHARE_SECRETS: u32 = 2_147_483_648
+
+/// Both devices must have the kind switched on for each other.
+pub fn may_share(kind: u32, mine: u32, theirs: u32) -> bool {
+    kind != 0 && kind & SHARE_SECRETS == 0 && kind & mine & theirs == kind
+}
+
+pub const CAN_PLUGGED_IN: u32 = 1
+pub const CAN_UNMETERED: u32 = 2
+
+@repr(C) @derive(Copy, Eq, Show)
+pub struct Device {
+    pub id: u64
+    pub free_bytes: u64
+    /// One bit per thing the device can do. The host defines the bits.
+    pub abilities: u64
+    pub tokens_per_second: u32
+    pub battery_percent: u32
+    /// `CAN_PLUGGED_IN` and `CAN_UNMETERED`.
+    pub flags: u32
+    pub running_tasks: u32
+}
+
+@repr(C) @derive(Copy, Eq, Show)
+pub struct Task {
+    pub need_bytes: u64
+    pub abilities: u64
+    /// Bytes to send before the task can start.
+    pub transfer_bytes: u64
+    /// 1 for work that takes minutes, 0 for a quick answer.
+    pub heavy: u32
+    pub reserved: u32
+}
+
+const LARGE_TRANSFER: u64 = 20_000_000
+const LOW_BATTERY: u32 = 20
+const HEAVY_BATTERY: u32 = 50
+pub const NO_DEVICE: u64 = std.u64.MAX
+
+priv fn can_run(d: Device, task: Task, here: bool) -> bool {
+    let plugged = d.flags & CAN_PLUGGED_IN != 0
+    if d.abilities & task.abilities != task.abilities || d.free_bytes < task.need_bytes { return false }
+    if !here && task.transfer_bytes > LARGE_TRANSFER && d.flags & CAN_UNMETERED == 0 { return false }
+    plugged || d.battery_percent >= if task.heavy != 0 { HEAVY_BATTERY } else { LOW_BATTERY }
+}
+
+priv fn score(d: Device) -> u64 {
+    let speed = std.num.min(d.tokens_per_second, 1_000_000).to_u64() * 100 + 1
+    let shared = speed / (std.num.min(d.running_tasks, 1000).to_u64() + 1)
+    if d.flags & CAN_PLUGGED_IN != 0 { shared * 2 } else { shared }
+}
+
+/// The position in `devices` of the one to run the task, or `NO_DEVICE` to keep it queued.
+/// `here` is the position of this device. It wins unless another is at least half as fast again,
+/// because moving a task costs time too.
+pub fn pick_device(devices: [Device], task: Task, here: u64) -> u64 {
+    let best = NO_DEVICE
+    let best_score = 0u64
+    for i in 0..devices.len() {
+        if !can_run(devices[i], task, i == here) { continue }
+        let s = score(devices[i])
+        let s = if i == here { s + s / 2 } else { s }
+        let first = best == NO_DEVICE || s > best_score
+            || (s == best_score && devices[i].id < devices[best].id)
+        if first {
+            best = i
+            best_score = s
+        }
+    }
+    best
+}
+
+pub const TASK_QUEUED: u32 = 0
+pub const TASK_CLAIMED: u32 = 1
+pub const TASK_DONE: u32 = 2
+
+/// Who is working on a deferred task. A claim runs out, so a phone that goes offline doesn't keep the
+/// task forever. `attempt` goes up with every claim, which exposes results from an older one.
+@repr(C) @derive(Copy, Eq, Show)
+pub struct Claim {
+    pub device: u64
+    pub until_ms: u64
+    pub attempt: u32
+    pub state: u32
+}
+
+pub fn claim(mut c: Claim, device: u64, now_ms: u64, for_ms: u64) -> bool {
+    let free = c.state == TASK_QUEUED || (c.state == TASK_CLAIMED && now_ms >= c.until_ms)
+    if !free || c.attempt == std.u32.MAX { return false }
+    let until = std.num.min(now_ms, MAX_MS) + std.num.min(for_ms, MAX_MS)
+    c = Claim { device, until_ms: until, attempt: c.attempt + 1, state: TASK_CLAIMED }
+    true
+}
+
+/// Accepts a result once, and only from the latest claim. A late one still counts if nobody took over.
+pub fn finish(mut c: Claim, device: u64, attempt: u32) -> bool {
+    if c.state != TASK_CLAIMED || c.device != device || c.attempt != attempt { return false }
+    c.state = TASK_DONE
+    true
+}

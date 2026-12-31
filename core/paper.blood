@@ -1,0 +1,170 @@
+/// The paper trading account. It has no place for a key, so nothing here can trade real money.
+/// Works for anything with a price and a quantity: coins, tokens, currency pairs, shares.
+///
+/// All amounts are whole numbers. Money is in units of the host's choice, such as a millionth of a
+/// dollar. Rounding always goes against the account.
+namespace stella_core
+
+/// Larger amounts are refused, which keeps sums from overflowing.
+pub const MAX_AMOUNT: u64 = 1_152_921_504_606_846_976
+const BPS: u64 = 10_000
+
+/// a * b / d without losing digits in between, or none if the result is above `MAX_AMOUNT`.
+pub fn mul_div(a: u64, b: u64, d: u64, round_up: bool) -> Option<u64> {
+    if d == 0 || a > MAX_AMOUNT || b > MAX_AMOUNT || d > MAX_AMOUNT { return .None }
+    let whole = a / d
+    let part = a % d
+    let q = 0u64
+    let r = 0u64
+    let bit = MAX_AMOUNT
+    while bit > 0 {
+        q = q * 2
+        r = r * 2
+        if b & bit != 0 {
+            if whole > MAX_AMOUNT - std.num.min(q, MAX_AMOUNT) { return .None }
+            q += whole
+            r += part
+        }
+        while r >= d {
+            r -= d
+            q += 1
+        }
+        if q > MAX_AMOUNT { return .None }
+        bit = bit / 2
+    }
+    if round_up && r > 0 { q += 1 }
+    if q > MAX_AMOUNT { .None } else { .Some(q) }
+}
+
+@repr(C) @derive(Copy, Eq, Show)
+pub struct Market {
+    /// The money value of `price` times `quantity` is their product divided by this.
+    pub scale: u64
+    /// Quantities are multiples of this.
+    pub lot: u64
+    pub min_value: u64
+    pub fee_bps: u32
+    /// Added to every price, because real orders arrive later than the prices they were based on.
+    pub slippage_bps: u32
+}
+
+@repr(C) @derive(Copy, Eq, Show)
+pub struct PaperAccount {
+    pub cash: u64
+    pub day_start: u64
+    /// The most the account may lose in a day before it stops buying. 0 stops it at any loss.
+    pub max_day_loss: u64
+    pub fees: u64
+    pub stopped: u32
+    pub trades: u32
+}
+
+@repr(C) @derive(Copy, Eq, Show)
+pub struct Position {
+    pub quantity: u64
+    /// What the position cost, with fees.
+    pub cost: u64
+    pub profit: u64
+    pub loss: u64
+}
+
+@repr(C) @derive(Copy, Eq, Show)
+pub struct Level {
+    pub price: u64
+    pub quantity: u64
+}
+
+@repr(C) @derive(Copy, Eq, Show)
+pub struct Fill {
+    pub quantity: u64
+    /// Before the fee.
+    pub value: u64
+    pub fee: u64
+}
+
+pub const ORDER_OK: u32 = 0
+pub const ORDER_BAD: u32 = 1
+pub const ORDER_STOPPED: u32 = 2
+pub const ORDER_NO_CASH: u32 = 3
+pub const ORDER_NO_POSITION: u32 = 4
+pub const ORDER_NOT_FILLED: u32 = 5
+pub const ORDER_TOO_SMALL: u32 = 6
+
+pub const BUY: u32 = 0
+pub const SELL: u32 = 1
+
+/// Fills an order against the prices others offer, best first, and stops at `limit` (0 for none).
+/// `levels` must be newer than the prices the strategy decided on. What the levels can't fill is
+/// cancelled. Nothing changes unless this returns `ORDER_OK`.
+pub fn paper_order(
+    mut account: PaperAccount,
+    mut position: Position,
+    market: Market,
+    side: u32,
+    quantity: u64,
+    limit: u64,
+    levels: [Level],
+    mut fill: Fill,
+) -> u32 {
+    fill = Fill { quantity: 0, value: 0, fee: 0 }
+    let buying = side == BUY
+    if side > SELL || quantity == 0 || quantity > MAX_AMOUNT || market.lot == 0 || quantity % market.lot != 0 {
+        return ORDER_BAD
+    }
+    if market.fee_bps >= 10_000 || market.slippage_bps >= 10_000 { return ORDER_BAD }
+    // A stopped account can still get out of what it holds.
+    if buying && account.stopped != 0 { return ORDER_STOPPED }
+    if !buying && quantity > position.quantity { return ORDER_NO_POSITION }
+
+    let got = 0u64
+    let value = 0u64
+    for level in levels {
+        if got == quantity { break }
+        let factor = if buying { BPS + market.slippage_bps.to_u64() } else { BPS - market.slippage_bps.to_u64() }
+        let .Some(price) = mul_div(level.price, factor, BPS, buying) else { return ORDER_BAD }
+        if price == 0 { return ORDER_BAD }
+        if limit > 0 && if buying { price > limit } else { price < limit } { break }
+        let left = quantity - got
+        let open = std.num.min(level.quantity, left)
+        let take = open - open % market.lot
+        let .Some(part) = mul_div(price, take, market.scale, buying) else { return ORDER_BAD }
+        if part > MAX_AMOUNT - value { return ORDER_BAD }
+        got += take
+        value += part
+    }
+    if got == 0 { return ORDER_NOT_FILLED }
+    if value < market.min_value { return ORDER_TOO_SMALL }
+    let .Some(fee) = mul_div(value, market.fee_bps.to_u64(), BPS, true) else { return ORDER_BAD }
+
+    if buying {
+        if value + fee > account.cash { return ORDER_NO_CASH }
+        if position.quantity > MAX_AMOUNT - got || position.cost > MAX_AMOUNT - value - fee { return ORDER_BAD }
+        account.cash -= value + fee
+        position.quantity += got
+        position.cost += value + fee
+    } else {
+        let .Some(cost) = mul_div(position.cost, got, position.quantity, true) else { return ORDER_BAD }
+        let income = value - fee
+        if account.cash > MAX_AMOUNT - income { return ORDER_BAD }
+        account.cash += income
+        position.quantity -= got
+        position.cost -= cost
+        if income >= cost { position.profit += income - cost } else { position.loss += cost - income }
+    }
+    account.fees += fee
+    account.trades += 1
+    fill = Fill { quantity: got, value, fee }
+    ORDER_OK
+}
+
+/// Call this with the value of the cash and all positions whenever prices change. Returns true once
+/// the day's loss is too large. Only a new day lets the account buy again.
+pub fn paper_check(mut account: PaperAccount, equity: u64) -> bool {
+    if equity < account.day_start && account.day_start - equity >= account.max_day_loss { account.stopped = 1 }
+    account.stopped != 0
+}
+
+pub fn paper_new_day(mut account: PaperAccount, equity: u64) {
+    account.day_start = equity
+    account.stopped = 0
+}

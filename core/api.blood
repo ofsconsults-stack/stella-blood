@@ -49,7 +49,7 @@ priv extern service Engine {
 }
 
 @export("stella_core_abi")
-pub fn abi_version() -> u32 { 1 }
+pub fn abi_version() -> u32 { 2 }
 
 @export("stella_inspect")
 pub fn export_inspect(file: [u8], mut out: ModelInfo) -> u32 { inspect(file, mut out) }
@@ -118,3 +118,49 @@ pub fn generate(
     }
     stats.stop
 }
+
+@export("stella_turn_step")
+pub fn export_turn(mut t: Turn, event: u32, value: f32, ms: u32) -> u32 { turn_step(mut t, event, value, ms) }
+
+@export("stella_link_next_stamp")
+pub fn export_next_stamp(last: u64, now_ms: u64) -> u64 { next_stamp(last, now_ms) }
+
+@export("stella_link_stamp_ok")
+pub fn export_stamp_ok(stamp: u64, now_ms: u64) -> u32 { if stamp_ok(stamp, now_ms) { 1 } else { 0 } }
+
+@export("stella_link_wins")
+pub fn export_wins(theirs: Version, mine: Version) -> u32 { if wins(theirs, mine) { 1 } else { 0 } }
+
+@export("stella_link_may_share")
+pub fn export_may_share(kind: u32, mine: u32, theirs: u32) -> u32 { if may_share(kind, mine, theirs) { 1 } else { 0 } }
+
+@export("stella_link_pick_device")
+pub fn export_pick(devices: [Device], task: Task, here: u64) -> u64 { pick_device(devices, task, here) }
+
+@export("stella_link_claim")
+pub fn export_claim(mut c: Claim, device: u64, now_ms: u64, for_ms: u64) -> u32 {
+    if claim(mut c, device, now_ms, for_ms) { 1 } else { 0 }
+}
+
+@export("stella_link_finish")
+pub fn export_finish(mut c: Claim, device: u64, attempt: u32) -> u32 { if finish(mut c, device, attempt) { 1 } else { 0 } }
+
+@export("stella_paper_order")
+pub fn export_paper_order(
+    mut account: PaperAccount,
+    mut position: Position,
+    market: Market,
+    side: u32,
+    quantity: u64,
+    limit: u64,
+    levels: [Level],
+    mut fill: Fill,
+) -> u32 {
+    paper_order(mut account, mut position, market, side, quantity, limit, levels, mut fill)
+}
+
+@export("stella_paper_check")
+pub fn export_paper_check(mut account: PaperAccount, equity: u64) -> u32 { if paper_check(mut account, equity) { 1 } else { 0 } }
+
+@export("stella_paper_new_day")
+pub fn export_paper_new_day(mut account: PaperAccount, equity: u64) { paper_new_day(mut account, equity) }
