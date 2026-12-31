@@ -4,8 +4,14 @@ const gb = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`
 
 export const skill: Skill = {
   name: 'computer',
-  tools: { status: { description: 'Gets the state of this computer: system, processor, memory, disks and largest programs.', parameters: {} } },
+  tools: {
+    status: { description: 'Gets the state of this computer: system, processor, memory, disks and largest programs.', parameters: {} },
+    close_program: { description: 'Closes an open program, as its close button does.', parameters: { name: { type: 'string', description: 'Its name' } }, asks: ({ name }) => `Close ${name}? What isn't saved may be lost.` },
+  },
   operations: {
+    async close_program(host, { name }) {
+      return { ok: true, say: `Asked ${await host.apps.close(String(name))} to close.` }
+    },
     async status(host) {
       const s = await host.system.info()
       const hours = Math.floor(s.running_for / 3600)

@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url'
 import type { SkillInfo } from '../contracts/skill.ts'
 
 const root = new URL('../', import.meta.url)
-const NEEDS = ['lan', 'secrets', 'store', 'agents', 'files', 'web', 'system']
+const NEEDS = ['lan', 'secrets', 'store', 'agents', 'files', 'web', 'system', 'open', 'apps', 'terminal', 'folders', 'phone', 'notify']
 const PLATFORMS = ['desktop', 'mobile'] as const
 /** A guide goes to a small model together with the chat. */
 const LONGEST_GUIDE = 1500

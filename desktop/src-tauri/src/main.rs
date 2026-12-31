@@ -3,11 +3,14 @@
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 use stella_app::{Access, App, CloudModel, Command, Places, Question, server_name};
 use stella_device::mcp::{Keys, Server};
+use stella_device::{apps, terminal, tidy};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+use tauri_plugin_notification::NotificationExt;
 
 async fn blocking<T: Send + 'static>(work: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(work).await.map_err(|error| error.to_string())?
@@ -144,10 +147,76 @@ async fn ask_server(name: String, message: Value, stella: State<'_, App>) -> Res
     stella.ask_server(name, &message, keys).await
 }
 
+#[tauri::command]
+async fn programs() -> Result<Vec<String>, String> {
+    blocking(|| Ok(apps::list())).await
+}
+
+#[tauri::command]
+async fn open_program(name: String) -> Result<String, String> {
+    blocking(move || apps::open(&name)).await
+}
+
+#[tauri::command]
+async fn close_program(name: String) -> Result<String, String> {
+    blocking(move || apps::close(&name)).await
+}
+
+/// Signs that would make a command look different from what it is.
+fn hides(letter: char) -> bool {
+    (letter.is_control() && letter != '\n') || matches!(letter, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
+}
+
+/// The user reads the whole command in a window of the system first, every time. Null if they said no.
+#[tauri::command]
+async fn run_command(command: String, app: AppHandle) -> Result<Option<terminal::Ran>, String> {
+    if command.trim().is_empty() || command.len() > 800 || command.lines().count() > 12 || command.contains(hides) {
+        return Err("A command must be short enough to be read, and without hidden signs.".into());
+    }
+    let folder = app.path().home_dir().map_err(|error| error.to_string())?;
+    let question = format!("Stella wants to run this command. It can do everything you can do on this computer:\n\n{command}\n\nOnly agree if you know what it does.");
+    let agreed = blocking(move || {
+        let buttons = MessageDialogButtons::OkCancelCustom("Run command".into(), "Cancel".into());
+        Ok(app.dialog().message(question).title("Run a command?").kind(MessageDialogKind::Warning).buttons(buttons).blocking_show())
+    });
+    if !agreed.await? {
+        return Ok(None);
+    }
+    terminal::run(&command, &folder, Duration::from_secs(120)).await.map(Some)
+}
+
+/// The two folders that fill up by themselves. No others can be sorted.
+fn full_folder(app: &AppHandle, folder: &str) -> Result<PathBuf, String> {
+    let path = match folder {
+        "downloads" => app.path().download_dir(),
+        "desktop" => app.path().desktop_dir(),
+        _ => return Err("I can only sort the folders Downloads and Desktop.".into()),
+    };
+    path.map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+async fn plan_folder(folder: String, app: AppHandle) -> Result<Vec<tidy::Move>, String> {
+    let path = full_folder(&app, &folder)?;
+    blocking(move || tidy::plan(&path)).await
+}
+
+#[tauri::command]
+async fn sort_folder(folder: String, moves: Vec<tidy::Move>, back: bool, app: AppHandle) -> Result<Vec<tidy::Move>, String> {
+    let path = full_folder(&app, &folder)?;
+    blocking(move || Ok(tidy::apply(&path, moves, back))).await
+}
+
+#[tauri::command]
+async fn notify(title: String, text: String, app: AppHandle) -> Result<(), String> {
+    app.notification().builder().title(title).body(text).show().map_err(|error| format!("The system didn't show the notification: {error}"))
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_http::init())
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let path = app.path();
@@ -164,7 +233,7 @@ fn main() {
             app.manage(stella);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![call, start, choose_model, secret, set_secret, connect_cloud, disconnect_cloud, cloud_models, cloud_generate, add_server, remove_server, ask_server])
+        .invoke_handler(tauri::generate_handler![call, start, choose_model, secret, set_secret, connect_cloud, disconnect_cloud, cloud_models, cloud_generate, add_server, remove_server, ask_server, programs, open_program, close_program, run_command, plan_folder, sort_folder, notify])
         .run(tauri::generate_context!())
         .expect("Stella could not start");
 }

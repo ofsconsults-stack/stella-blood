@@ -8,10 +8,13 @@ import { FORMULAS, presentValue } from './business/business_metrics/skill.ts'
 import { findSecrets } from './engineering/github/skill.ts'
 import { calculate } from './everyday/calculator/skill.ts'
 import { streak } from './everyday/habits/skill.ts'
+import { moment } from './everyday/reminders/skill.ts'
 import { convert } from './everyday/units/skill.ts'
 import { skills } from './index.desktop.ts'
+import { skills as phoneSkills } from './index.mobile.ts'
 import { bands, ema, last, macd, rsi } from './lib/indicators.ts'
 import { makeDocument, makeSheet, officeFacts, readCsv, readOffice } from './lib/office.ts'
+import { makePdf } from './lib/pdf.ts'
 import { feedItems, pageText } from './lib/text.ts'
 import { audit } from './marketing/seo/skill.ts'
 import { positions } from './money/trade_journal/skill.ts'
@@ -60,8 +63,8 @@ test('no skill exists twice', () => {
 test('every skill of the old apps has exactly one home', () => {
   const { old, homes } = JSON.parse(readFileSync(new URL('origins.json', import.meta.url), 'utf8')) as { old: string[]; homes: Record<string, string[]> }
   assert.deepEqual(Object.values(homes).flat().sort(), [...old].sort())
-  const names = new Set(skills.map((skill) => skill.name))
-  for (const home of Object.keys(homes)) assert.ok(names.has(home) || /^(app|later): /.test(home), `${home} is not a skill`)
+  const names = new Set([...skills, ...phoneSkills].map((skill) => skill.name))
+  for (const home of Object.keys(homes)) assert.ok(names.has(home) || /^(app|left out): /.test(home), `${home} is not a skill`)
 })
 
 test('requests find the right skill', () => {
@@ -211,4 +214,72 @@ test('pages, feeds and leaks', () => {
   const { fix } = audit('<html lang="en"><title>A good title for a page</title><h1>x</h1><img src="a">', 'https://a.b')
   assert.ok(fix.some((line) => line.includes('1 of 1 images')) && !fix.some((line) => line.includes('title has')))
   assert.match(make(40, false), /^[a-zA-Z2-9]{40}$/)
+})
+
+/** A host that notes what a skill asks of the device. */
+function deviceHost(platform: 'desktop' | 'mobile') {
+  const saved = new Map<string, unknown>()
+  const asked: unknown[][] = []
+  const note = (what: string) => async (...args: unknown[]): Promise<never> => { asked.push([what, ...args]); return undefined as never }
+  const host = {
+    platform, open: note('open'), notify: note('notify'), phone: { alarm: note('alarm'), timer: note('timer') },
+    store: { get: async (key: string) => saved.get(key), set: async (key: string, value: unknown) => { saved.set(key, value) } },
+    files: { write: async (path: string, bytes: Uint8Array) => { asked.push(['write', path, new TextDecoder().decode(bytes)]) } },
+  } as unknown as SkillHost
+  const run = (name: string, operation: string, args: Record<string, unknown>) => [...skills, ...phoneSkills].find((s) => s.name === name)!.skill!.operations[operation]!(host, args)
+  return { run, asked, saved }
+}
+
+test('messages, events and songs are prepared, not sent', async () => {
+  const { run, asked } = deviceHost('mobile')
+  await run('messages', 'email', { to: 'ada@example.com', subject: 'Tea & cake?', text: 'Hi\nAda' })
+  await run('messages', 'message', { app: 'whatsapp', number: '+234 803 000', text: 'On my way' })
+  await run('messages', 'message', { app: 'sms', number: '0803-000', text: 'ok' })
+  await run('play', 'open', { what: 'Water No Get Enemy', on: 'spotify' })
+  await run('phone', 'call', { number: '+1 (555) 01-00' })
+  assert.deepEqual(asked.splice(0).map(([, address]) => address), [
+    'mailto:ada%40example.com?subject=Tea%20%26%20cake%3F&body=Hi%0D%0AAda', 'https://wa.me/234803000?text=On%20my%20way', 'sms:0803000?body=ok',
+    'https://open.spotify.com/search/Water%20No%20Get%20Enemy', 'tel:%2B15550100',
+  ])
+  assert.equal((await run('messages', 'email', { to: 'a@b.c?bcc=x@y.z', subject: '', text: '' })).ok, false)
+  await run('calendar', 'event', { title: 'Dentist', date: '2027-01-31', time: '23:30', minutes: 45, place: 'Main St 1, Lagos' })
+  assert.equal(asked.pop()![1], 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=Dentist&dates=20270131T233000/20270201T001500&location=Main%20St%201%2C%20Lagos')
+  await run('calendar', 'event', { title: 'Holiday; at last', date: '2027-02-28', as: 'file' })
+  const [, path, text] = asked.pop() as [string, string, string]
+  assert.equal(path, 'Events/2027-02-28 Holiday at last.ics')
+  assert.ok(text.includes('DTSTART;VALUE=DATE:20270228\r\nDTEND;VALUE=DATE:20270301\r\nSUMMARY:Holiday\\; at last\r\n'), text)
+})
+
+test('reminders come once and at their time', async () => {
+  const noon = new Date(2027, 0, 31, 12).getTime()
+  assert.equal(moment({ minutes: 20 }, noon), noon + 1_200_000)
+  assert.equal(moment({ time: '18:00' }, noon), noon + 6 * 3_600_000)
+  assert.equal(new Date(moment({ time: '08:00' }, noon)!).getDate(), 1)
+  assert.equal(moment({ time: '08:00', date: '2027-01-31' }, noon), undefined)
+  assert.equal(moment({}, noon), undefined)
+
+  const { run, asked, saved } = deviceHost('desktop')
+  await run('reminders', 'set', { text: 'Tea', minutes: 5 })
+  await run('reminders', 'check', {})
+  assert.deepEqual(asked, [])
+  const [tea] = saved.get('reminders') as { at: number }[]
+  tea!.at = Date.now() - 1000
+  await run('reminders', 'check', {})
+  await run('reminders', 'check', {})
+  assert.deepEqual(asked, [['notify', 'Reminder', 'Tea']])
+  const phone = deviceHost('mobile')
+  assert.equal((await phone.run('reminders', 'set', { text: 'Tea', minutes: 60 * 30 })).ok, false)
+  await phone.run('reminders', 'set', { text: 'Tea', minutes: 90 })
+  assert.equal(phone.asked[0]![0], 'alarm')
+})
+
+test('a PDF has the letters it can have', () => {
+  const pdf = new TextDecoder('latin1').decode(makePdf('# Title\n\n- 5 € (net)\n' + 'word '.repeat(2000)))
+  assert.match(pdf, /^%PDF-1\.4/)
+  assert.ok(pdf.includes('(5 \\200 \\(net\\)) Tj'))
+  assert.ok(Number(/\/Count (\d+)/.exec(pdf)![1]) > 2)
+  // Every object is where the table says.
+  const table = pdf.slice(pdf.lastIndexOf('xref\n0'))
+  for (const [i, [, at]] of [...table.matchAll(/^(\d{10}) 00000 n/gm)].entries()) assert.ok(pdf.startsWith(`${i + 1} 0 obj`, Number(at)))
+  assert.throws(() => makePdf('你好'), /docx/)
 })

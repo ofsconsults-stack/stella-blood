@@ -7,6 +7,11 @@ on:
     paths: ["core/**", "tools/ci/**", ".github/workflows/engine.yml"]
   workflow_dispatch:
 
+# A newer push replaces a build that still runs.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 

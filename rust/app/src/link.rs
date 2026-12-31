@@ -31,6 +31,7 @@ const EVERYTHING: u32 = MEMORY | CHATS | FILES | TASKS;
 
 const CODE_LASTS: Duration = Duration::from_secs(120);
 const MOST_TRIES: u32 = 5;
+const LARGEST_FILE: usize = 25_000_000;
 const SYNC_EVERY: Duration = Duration::from_secs(30);
 const ONLINE_FOR: Duration = Duration::from_secs(75);
 /// An agent needs time. After this, another device may take over.
@@ -147,7 +148,7 @@ async fn ask(line: &mut Line, request: &Request) -> Result<Value> {
     let mut answer: Value = serde_json::from_slice(&line.receive().await?).map_err(|_| "The other device has another version of Stella. Update both.")?;
     match answer["error"].as_str() {
         Some(error) => Err(error.to_string()),
-        None => Ok(answer["ok"].take()),
+        None => Ok(answer.get_mut("ok").map(Value::take).unwrap_or_default()),
     }
 }
 
@@ -471,6 +472,9 @@ impl App {
         let (mut line, (mine, theirs)) = self.link_talk(id).await?;
         let may = self.sharing(mine, theirs)?;
         if !may(MEMORY) && !may(CHATS) {
+            // Until a switch changes, there is no reason to call again for every change.
+            let newest = self.0.store()?.newest()?;
+            self.change_linked(id, |linked| if (linked.share, linked.theirs) == (mine, theirs) { linked.sent = newest })?;
             return Ok(());
         }
         loop {
@@ -617,6 +621,9 @@ impl App {
     /// Sends a file of Stella's own folder.
     pub async fn link_file(&self, id: &str, path: String) -> Result<()> {
         let bytes = self.0.folder()?.read(&path)?;
+        if bytes.len() > LARGEST_FILE {
+            return Err("Only files up to 25 MB can be sent.".into());
+        }
         self.link_ask(id, Request::File { name: path, bytes: BASE64.encode(bytes) }).await
     }
 

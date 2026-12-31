@@ -22,7 +22,7 @@ export const skill: Skill = {
       const start = new Date()
       start.setDate(start.getDate() - Math.max(1, Number(days ?? 7)) + 1)
       const recent = (await all(host)).filter((entry) => entry.date >= start.toLocaleDateString('sv'))
-      const groups = Map.groupBy(recent, (entry) => `${entry.kind}|${entry.unit}`)
+      const groups = new Map([...new Set(recent.map((entry) => `${entry.kind}|${entry.unit}`))].map((group) => [group, recent.filter((entry) => `${entry.kind}|${entry.unit}` === group)]))
       const lines = [...groups].map(([key, entries]) => {
         const [kind, unit] = key.split('|')
         const sum = entries.reduce((total, entry) => total + entry.amount, 0)

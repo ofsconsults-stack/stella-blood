@@ -308,10 +308,6 @@
   "mobile/xlsx_spreadsheet_processing"
  ],
  "homes": {
-  "app: cloud models": [
-   "desktop/nvidia_api",
-   "mobile/cloud_ai_provider_api_reference"
-  ],
   "anatomy": [
    "desktop/anatomy_3d_modeling"
   ],
@@ -323,7 +319,11 @@
    "desktop/stella_oversight_integrated"
   ],
   "app: Hub page": [
+   "builtin/browser_control",
+   "builtin/claude_code",
+   "builtin/computer_control",
    "builtin/dynamic_skill",
+   "builtin/google_workspace",
    "builtin/skill_forge",
    "desktop/skill_add",
    "desktop/skill_build",
@@ -336,9 +336,27 @@
   "app: Skills page": [
    "desktop/skill_catalog"
   ],
+  "app: chats and settings are copied every day": [
+   "builtin/auto_heal",
+   "builtin/rollback"
+  ],
+  "app: cloud models": [
+   "desktop/nvidia_api",
+   "mobile/cloud_ai_provider_api_reference"
+  ],
   "app: design": [
    "desktop/sample_skill",
    "desktop/theme_tokens"
+  ],
+  "app: voice": [
+   "desktop/sound_check",
+   "desktop/stella_voice",
+   "mobile/sound_check"
+  ],
+  "apps": [
+   "builtin/computer_settings",
+   "builtin/desktop_control",
+   "builtin/open_app"
   ],
   "architecture": [
    "desktop/backend_architect",
@@ -368,6 +386,9 @@
    "mobile/saas_metrics",
    "mobile/valuation"
   ],
+  "calendar": [
+   "builtin/calendar_scheduler"
+  ],
   "chemistry": [
    "desktop/chemistry_research"
   ],
@@ -392,6 +413,7 @@
    "mobile/soc2"
   ],
   "computer": [
+   "builtin/kill_process",
    "builtin/ram_hogs",
    "builtin/system_diagnostics",
    "desktop/device_cleanup",
@@ -461,12 +483,15 @@
   ],
   "files": [
    "builtin/file_controller",
+   "builtin/pdf_document",
    "builtin/spreadsheet_builder",
    "builtin/word_document",
    "desktop/document_ops",
    "desktop/docx",
+   "desktop/pdf",
    "desktop/xlsx",
    "mobile/docx_document_processing",
+   "mobile/pdf_processing",
    "mobile/xlsx_spreadsheet_processing"
   ],
   "finance_lead": [
@@ -494,71 +519,33 @@
    "desktop/activity_suggester",
    "mobile/activity_suggester"
   ],
-  "later: PDF": [
-   "builtin/pdf_document",
-   "desktop/pdf",
-   "mobile/pdf_processing"
+  "left out: Android gives this only to the phone app": [
+   "builtin/call_screening"
   ],
-  "later: accounts through the Hub": [
-   "builtin/calendar_scheduler",
-   "builtin/google_workspace",
-   "builtin/send_message",
-   "builtin/spotify_controller",
-   "builtin/upload_video",
-   "builtin/youtube_video",
-   "desktop/spotify_mcp",
-   "mobile/email_client"
-  ],
-  "later: computer control": [
-   "builtin/browser_control",
-   "builtin/claude_code",
-   "builtin/cmd_control",
-   "builtin/computer_control",
-   "builtin/computer_settings",
-   "builtin/desktop_control",
-   "builtin/game_updater",
-   "builtin/kill_process",
-   "builtin/open_app",
-   "builtin/reminder",
-   "builtin/screen_process",
-   "builtin/smart_organizer",
-   "desktop/dependency_manager"
-  ],
-  "later: lyrics with a license": [
-   "desktop/guitar_lyrics"
-  ],
-  "later: phone": [
-   "builtin/call_screening",
-   "builtin/mobile_autopilot",
-   "mobile/battery_optimizer",
-   "mobile/device_control",
-   "mobile/geofence_manager",
-   "mobile/sensor_reader",
-   "mobile/sms_manager",
+  "left out: needs another app from outside the store": [
    "mobile/termux_manager"
   ],
-  "later: self-improvement": [
-   "desktop/self_evolution"
+  "left out: phones stop apps in the background": [
+   "builtin/mobile_autopilot",
+   "mobile/geofence_manager",
+   "mobile/sensor_reader"
   ],
-  "later: trading lab": [
+  "left out: posting videos needs an account": [
+   "builtin/upload_video"
+  ],
+  "left out: seeing the screen needs a model that sees pictures": [
+   "builtin/screen_process"
+  ],
+  "left out: stores update games by themselves": [
+   "builtin/game_updater"
+  ],
+  "left out: trades with real money": [
    "desktop/hummingbot_installer",
    "desktop/hummingbot_live_trade",
-   "desktop/openbb_options_data",
-   "desktop/stella_trading_orderflow",
-   "desktop/wallet_connector",
-   "desktop/whale_watcher_cex"
+   "desktop/wallet_connector"
   ],
-  "later: updates and repair": [
-   "builtin/auto_heal",
-   "builtin/rollback"
-  ],
-  "later: voice": [
-   "desktop/sound_check",
-   "desktop/stella_voice",
-   "mobile/sound_check"
-  ],
-  "later: world map": [
-   "desktop/world_watch"
+  "left out: words of songs need a license": [
+   "desktop/guitar_lyrics"
   ],
   "lesson_plan": [
    "desktop/stella_teaching",
@@ -569,6 +556,11 @@
    "desktop/market_intelligence",
    "desktop/market_prediction",
    "desktop/openalice_research_workflow"
+  ],
+  "market_flow": [
+   "desktop/openbb_options_data",
+   "desktop/stella_trading_orderflow",
+   "desktop/whale_watcher_cex"
   ],
   "market_research": [
    "desktop/stella_marketing",
@@ -586,6 +578,11 @@
   "meetings": [
    "mobile/meeting_prep",
    "mobile/meeting_summarizer"
+  ],
+  "messages": [
+   "builtin/send_message",
+   "mobile/email_client",
+   "mobile/sms_manager"
   ],
   "news": [
    "desktop/news_headlines",
@@ -613,6 +610,10 @@
   "passwords": [
    "desktop/hash_cracker"
   ],
+  "phone": [
+   "mobile/battery_optimizer",
+   "mobile/device_control"
+  ],
   "physics": [
    "desktop/physics_research"
   ],
@@ -630,6 +631,11 @@
    "desktop/writing_plans",
    "mobile/morning_routine",
    "mobile/weekly_planning"
+  ],
+  "play": [
+   "builtin/spotify_controller",
+   "builtin/youtube_video",
+   "desktop/spotify_mcp"
   ],
   "prediction_markets": [
    "desktop/polymarket_watcher"
@@ -669,6 +675,9 @@
   ],
   "quiz": [
    "mobile/quiz_generator"
+  ],
+  "reminders": [
+   "builtin/reminder"
   ],
   "research_methods": [
    "desktop/research_methodology",
@@ -762,14 +771,24 @@
   "tasks": [
    "mobile/task_management"
   ],
+  "teach": [
+   "desktop/self_evolution"
+  ],
   "technology_lead": [
    "desktop/cto_advisor",
    "mobile/cto_advisor"
+  ],
+  "terminal": [
+   "builtin/cmd_control",
+   "desktop/dependency_manager"
   ],
   "testing": [
    "desktop/qa_engineer",
    "mobile/qa_engineer",
    "mobile/test_generator"
+  ],
+  "tidy": [
+   "builtin/smart_organizer"
   ],
   "time": [
    "desktop/system_time",
@@ -826,6 +845,9 @@
   ],
   "wikipedia": [
    "desktop/country_info"
+  ],
+  "world_watch": [
+   "desktop/world_watch"
   ],
   "writing": [
    "desktop/writing",

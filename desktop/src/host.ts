@@ -1,5 +1,5 @@
 import type { Done, Step } from '../../shared/agent/work.ts'
-import { nativeHost, type AppHost, type Call, type Learned, type Memory, type Model, type SavedChat, type SavedTurn } from '../../shared/host.ts'
+import { nativeHost, NOT_A_PHONE, type AppHost, type Call, type Learned, type Memory, type Model, type SavedChat, type SavedTurn } from '../../shared/host.ts'
 
 export type { Done, Learned, Memory, Model, SavedChat, SavedTurn, Step }
 /** What the window asks of the Rust side: see src-tauri/src/main.rs and rust/app. */
@@ -43,6 +43,13 @@ export async function getHost(): Promise<Host> {
     deviceName: async () => (await call<{ name: string }>('link')).name,
     // Computers are mostly plugged in, and the system tells a window nothing about it.
     power: async () => ({ battery: 100, charging: true }),
+    device: {
+      ...NOT_A_PHONE,
+      apps: { list: () => invoke('programs'), open: (name) => invoke('open_program', { name }), close: (name) => invoke('close_program', { name }) },
+      terminal: { run: (command) => invoke('run_command', { command }) },
+      folders: { plan: (folder) => invoke('plan_folder', { folder }), sort: (folder, moves, back) => invoke('sort_folder', { folder, moves, back }) },
+      notify: (title, text) => invoke('notify', { title, text }),
+    },
     start: () => invoke('start'),
     chooseModel: () => invoke('choose_model'),
     connectCloud: (provider, access) => invoke('connect_cloud', { provider, access }),

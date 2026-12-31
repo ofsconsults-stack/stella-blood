@@ -83,6 +83,8 @@ pub enum Command {
     Files,
     /// Bytes are written in Base64 here and in the next ones.
     ReadFile { path: String },
+    /// The text of a PDF file.
+    ReadPdf { path: String },
     WriteFile { path: String, bytes: String },
     DeleteFile { path: String },
     SystemInfo,
@@ -294,6 +296,7 @@ impl Inner {
             ReadFile { path } => Ok(BASE64.encode(self.folder()?.read(&path)?).into()),
             WriteFile { path, bytes: text } => to_json(self.folder()?.write(&path, &bytes(&text)?)?),
             DeleteFile { path } => to_json(self.folder()?.delete(&path)?),
+            ReadPdf { path } => Ok(stella_device::pdf::text(&self.folder()?.read(&path)?)?.into()),
             SystemInfo => to_json(system::info()?),
             Servers => {
                 let all = self.store()?.settings(SERVERS)?;
@@ -337,6 +340,11 @@ impl App {
             .map_err(|error| format!("Stella could not create the folder for your chats: {error}"))
             .and_then(|()| Store::open(&places.data.join("stella.db")))
             .map(Mutex::new);
+        if store.is_ok() {
+            // It may take a moment, and nothing depends on it.
+            let file = places.data.join("stella.db");
+            std::thread::spawn(move || Store::copy(&file));
+        }
         let voice = Voice::new(places.data.join("voice"));
         App(Arc::new(Inner { chat: Chat::new(places.engines.clone()), store, servers: Mutex::default(), downloads: Mutex::default(), places, voice, link: link::Link::default() }))
     }

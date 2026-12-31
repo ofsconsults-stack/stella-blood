@@ -1,5 +1,6 @@
 import type { Skill, SkillHost } from '../../../contracts/skill.ts'
 import { makeDocument, makeSheet, readOffice } from '../../lib/office.ts'
+import { makePdf } from '../../lib/pdf.ts'
 
 const PART = 1200
 const TEXT = /\.(txt|md|csv|tsv|json|html?|xml|ya?ml|log|ini|toml|svg|js|ts|py|rs|css|sql|sh)$/i
@@ -16,7 +17,7 @@ export const skill: Skill = {
       path: { type: 'string', description: 'The name of the file, from list' },
       part: { type: 'number', description: 'Which part of a long file. 1 is the start.', optional: true },
     } },
-    write: { description: 'Saves a new file. The ending decides the format: .txt, .md, .csv, .docx for a document or .xlsx for a table.', parameters: {
+    write: { description: 'Saves a new file. The ending decides the format: .txt, .md, .csv, .docx or .pdf for a document, or .xlsx for a table.', parameters: {
       path: { type: 'string', description: 'Such as "report.docx"' },
       text: { type: 'string', description: 'The content. "# " starts a heading and "- " a list item. For a table, one row per line with commas between cells.' },
     } },
@@ -31,8 +32,9 @@ export const skill: Skill = {
     },
     async read(host, { path, part }) {
       const name = String(path)
-      const bytes = await host.files.read(name)
-      const text = readOffice(name, bytes) ?? (TEXT.test(name) ? new TextDecoder().decode(bytes) : undefined)
+      const pdf = /\.pdf$/i.test(name) ? await host.files.pdf(name) : undefined
+      const bytes = pdf === undefined ? await host.files.read(name) : new Uint8Array()
+      const text = pdf ?? readOffice(name, bytes) ?? (TEXT.test(name) ? new TextDecoder().decode(bytes) : undefined)
       if (text === undefined) return { ok: false, say: `I can't read this kind of file: ${name}.` }
       const parts = Math.max(1, Math.ceil(text.length / PART))
       const number = Math.min(parts, Math.max(1, Math.round(Number(part ?? 1))))
@@ -41,8 +43,8 @@ export const skill: Skill = {
     async write(host, args) {
       const [path, text] = [String(args.path), String(args.text)]
       await free(host, path)
-      const bytes = /\.docx$/i.test(path) ? makeDocument(text) : /\.xlsx$/i.test(path) ? makeSheet(text) : TEXT.test(path) ? new TextEncoder().encode(text) : undefined
-      if (!bytes) return { ok: false, say: 'I can write .txt, .md, .csv, .html, .json, .docx and .xlsx files.' }
+      const bytes = /\.docx$/i.test(path) ? makeDocument(text) : /\.pdf$/i.test(path) ? makePdf(text) : /\.xlsx$/i.test(path) ? makeSheet(text) : TEXT.test(path) ? new TextEncoder().encode(text) : undefined
+      if (!bytes) return { ok: false, say: 'I can write .txt, .md, .csv, .html, .json, .docx, .pdf and .xlsx files.' }
       await host.files.write(path, bytes)
       return { ok: true, say: `Saved as Documents/Stella/${path}.` }
     },

@@ -11,8 +11,9 @@ const cases: [string, string, Record<string, unknown>][] = [
   ['seo', 'audit', { address: 'https://www.bbc.com' }], ['github', 'project', { project: 'ggml-org/llama.cpp' }], ['github', 'check_commit', { project: 'ggml-org/llama.cpp' }], ['domain', 'lookup', { domain: 'wikipedia.org' }],
   ['usernames', 'check', { name: 'torvalds' }], ['stations', 'radio', { search: 'jazz' }], ['stations', 'tv', { search: 'news', country: 'NG' }], ['sports', 'scores', { league: 'premier league' }], ['sports', 'scores', { league: 'cricket' }],
   ['pictures', 'find', { subject: 'cat', animated: true }], ['places', 'route', { from: 'Lagos, Nigeria', to: 'Ibadan, Nigeria' }], ['flights', 'near', { city: 'Paris' }], ['speed_test', 'run', {}], ['public_apis', 'find', { subject: 'weather' }], ['ideas', 'suggest', { kind: 'education' }],
+  ['market_flow', 'orders', { coin: 'BTC' }], ['market_flow', 'options', { coin: 'ETH' }],
 ]
-const get = (url: string, init?: object) => fetch(url, { ...init, signal: AbortSignal.timeout(40_000), headers: { 'User-Agent': 'Stella/0.1' } })
+const get = (url: string, init?: object) => fetch(url, { ...init, signal: AbortSignal.timeout(40_000), headers: { 'User-Agent': 'Stella/0.1', ...(init as { headers?: object } | undefined)?.headers } })
 const host = {
   // As in the app: only declared addresses, and no redirects.
   fetch: (url: string, init?: object) => get(url, { ...init, redirect: 'error' }),

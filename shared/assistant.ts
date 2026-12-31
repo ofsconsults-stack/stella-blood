@@ -1,4 +1,5 @@
 import type { IndexedSkill, SkillHost, SkillResult } from '../contracts/skill.ts'
+import type { Taught } from '../skills/agents/teach/skill.ts'
 import { Agents, type AgentData } from './agent/agents.ts'
 import { pickSkills } from './agent/pick.ts'
 import { ModelQueue } from './agent/queue.ts'
@@ -106,10 +107,24 @@ export class Assistant {
       lan: { tcp: (address, port, data) => host.lanTcp(address, port, data), broadcast: (port, data, ms) => host.lanBroadcast(port, data, ms) },
       secrets: { get: async (key) => (await host.secret(own(key))) ?? undefined, set: async (key, value) => host.setSecret(own(key), value), delete: async (key) => host.setSecret(own(key), null) },
       store: { get: async <T>(key: string) => ((await host.setting(`skill.${skill}`, key)) ?? undefined) as T | undefined, set: (key, value) => host.setSetting(`skill.${skill}`, key, value) },
-      files: { list: () => host.files(), read: (path) => host.readFile(path), write: (path, bytes) => host.writeFile(path, bytes), delete: (path) => host.deleteFile(path) },
+      files: { list: () => host.files(), read: (path) => host.readFile(path), write: (path, bytes) => host.writeFile(path, bytes), delete: (path) => host.deleteFile(path), pdf: (path) => host.readPdf(path) },
       web: { read: (url) => host.readPage(url) },
       system: { info: () => host.systemInfo() },
+      platform: host.platform,
+      open: async (address) => {
+        if (!/^(https|mailto|sms|tel):/.test(address)) throw new Error('Only pages, e-mails, messages and phone numbers can be opened.')
+        await host.openLink(address)
+      },
+      ...host.device,
     }
+  }
+
+  /** The skills that are on, and what the user has taught Stella. */
+  async #skills(): Promise<IndexedSkill[]> {
+    const skills = this.hub.skills()
+    if (!skills.some(({ name }) => name === 'teach')) return skills
+    const taught = (await this.#host.setting('skill.teach', 'guides') as Taught[] | null) ?? []
+    return [...skills, ...taught.map(({ name, words, steps }): IndexedSkill => ({ name: `taught: ${name}`, description: name, keywords: words, hosts: [], needs: [], uses: [], group: 'agents', platforms: ['desktop', 'mobile'], guide: steps }))]
   }
 
   /** For screens that belong to a skill, such as connecting a lamp. */
@@ -120,10 +135,10 @@ export class Assistant {
   /** Runs what is due. The app calls this twice a minute while it is open. */
   async tick(now = Date.now()) {
     if (this.models.current() && !this.models.state().opening) await this.agents.tick(now)
-    if (now - this.#background < BACKGROUND_EVERY) return
-    this.#background = now
+    const all = now - this.#background >= BACKGROUND_EVERY
+    if (all) this.#background = now
     for (const { name, skill } of this.hub.skills()) {
-      if (skill?.background) await skill.operations[skill.background]!(this.hostFor(name), {})
+      if (skill?.background && (all || skill.often)) await skill.operations[skill.background]!(this.hostFor(name), {})
     }
   }
 
@@ -138,7 +153,7 @@ export class Assistant {
       const outcome = await work({
         messages: begun.messages,
         // A guide helps every model, also those that can't use tools.
-        skills: pickSkills(question, this.hub.skills(), recent).filter((skill) => model.canUseTools || skill.guide),
+        skills: pickSkills(question, await this.#skills(), recent).filter((skill) => model.canUseTools || skill.guide),
         hostFor: this.hostFor, approve: (tool, text) => this.#approve('chat', tool, text), rounds: CHAT_ROUNDS, stopped, onStep: onSteps,
         generate: async (messages, tools) => {
           if (stopped()) return STOPPED
@@ -157,10 +172,10 @@ export class Assistant {
     await this.#host.stop()
   }
 
-  #runAgent({ goal, role: name }: AgentData, onStep: (steps: Step[]) => void, stopped: () => boolean): Promise<Outcome> {
+  async #runAgent({ goal, role: name }: AgentData, onStep: (steps: Step[]) => void, stopped: () => boolean): Promise<Outcome> {
     const generate = (messages: Message[], tools: object[]) => this.#queue.agent(async () => (stopped() ? STOPPED : this.models.generate(messages, tools, false, () => {})))
     // An agent that starts agents could go on for ever.
-    const skills = this.hub.skills().filter((skill) => !skill.needs.includes('agents'))
+    const skills = (await this.#skills()).filter((skill) => !skill.needs.includes('agents'))
     const all = this.hub.roles()
 
     const alone = (task: string, role: Role, context: string, onStep: (steps: Step[]) => void) => work({

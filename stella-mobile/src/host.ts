@@ -3,7 +3,7 @@ import * as DocumentPicker from 'expo-document-picker'
 import * as SecureStore from 'expo-secure-store'
 import * as Speech from 'expo-speech'
 import { Alert, Linking, PermissionsAndroid, Platform } from 'react-native'
-import { fromBase64, nativeHost, type AppHost, type Call } from '../../shared/host.ts'
+import { fromBase64, nativeHost, NOT_A_COMPUTER, type AppHost, type Call, type DeviceHost } from '../../shared/host.ts'
 
 declare class StellaCore extends NativeModule<{ onLetter(event: { letter: string }): void }> {
   start(): Promise<string>
@@ -12,6 +12,12 @@ declare class StellaCore extends NativeModule<{ onLetter(event: { letter: string
   microphone(on: boolean): Promise<void>
   /** The charge in percent, and whether it is charging. */
   battery(): [number, boolean]
+  /** Names and packages. */
+  apps(): Promise<[string, string][]>
+  openApp(name: string): boolean
+  /** An intent of Android. False if no app can do it. */
+  ask(action: string, address: string | null, values: Record<string, string | number | boolean>): boolean
+  torch(on: boolean): boolean
 }
 
 /** The key store only takes these letters in names. */
@@ -32,6 +38,40 @@ function response(url: string, { status, headers, body }: { status: number; head
     url, status, ok: status >= 200 && status < 300, headers: { get: (name: string) => headers[name.toLowerCase()] ?? null, has: (name: string) => name.toLowerCase() in headers },
     text, json: async () => JSON.parse(await text()) as unknown, arrayBuffer: async () => bytes.slice().buffer, bytes: async () => bytes,
   } as unknown as Response
+}
+
+const PAGES: Record<string, string> = { wifi: 'WIFI', bluetooth: 'BLUETOOTH', display: 'DISPLAY', sound: 'SOUND', battery: 'BATTERY_SAVER', location: 'LOCATION_SOURCE', apps: 'APPLICATION' }
+
+/** What a phone can do for skills. */
+function device(core: StellaCore): DeviceHost {
+  const android = () => { if (Platform.OS !== 'android') throw new Error('Only Android lets apps do this.') }
+  const ask = (action: string, values: Record<string, string | number | boolean> = {}) => {
+    android()
+    if (!core.ask(action, null, values)) throw new Error('This phone has no app for that.')
+  }
+  const alarm = 'android.intent.extra.alarm'
+  return {
+    ...NOT_A_COMPUTER,
+    apps: {
+      list: async () => { android(); return (await core.apps()).map(([name]) => name).sort() },
+      open: async (wanted) => {
+        android()
+        const plain = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+        const words = plain(wanted)
+        const near = (await core.apps()).filter(([name]) => words && words.split(' ').every((word) => plain(name).split(' ').some((part) => part.startsWith(word)))).sort(([a], [b]) => a.length - b.length)[0]
+        if (!near || !core.openApp(near[1])) throw new Error(`No app called "${wanted}" was found on this phone.`)
+        return near[0]
+      },
+      close: async () => { throw new Error('Phones don\'t let an app close others.') },
+    },
+    phone: {
+      battery: async () => { const [battery, charging] = core.battery(); return { battery, charging } },
+      alarm: async (hour, minute, label) => ask('android.intent.action.SET_ALARM', { [`${alarm}.HOUR`]: hour, [`${alarm}.MINUTES`]: minute, [`${alarm}.MESSAGE`]: label, [`${alarm}.SKIP_UI`]: true }),
+      timer: async (seconds, label) => ask('android.intent.action.SET_TIMER', { [`${alarm}.LENGTH`]: seconds, [`${alarm}.MESSAGE`]: label, [`${alarm}.SKIP_UI`]: true }),
+      torch: async (on) => { android(); if (!core.torch(on)) throw new Error('This phone has no light.') },
+      settings: async (page) => ask(PAGES[page] ? `android.settings.${PAGES[page]}_SETTINGS` : 'android.settings.SETTINGS'),
+    },
+  }
 }
 
 /** Sends letters to rust/mobile and gives every answer to the one who asked. */
@@ -68,6 +108,7 @@ export async function getHost(): Promise<AppHost> {
   return {
     ...host,
     platform: 'mobile',
+    device: device(core),
     start: async () => null,
     chooseModel: async () => {
       const { assets } = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true })

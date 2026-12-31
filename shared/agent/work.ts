@@ -106,7 +106,7 @@ export async function work(job: Work): Promise<Outcome> {
   const thoughts: string[] = []
   const before = new Map<string, Step>()
   let [tokens, seconds, forgot] = [0, 0, 0]
-  let reminded = false
+  let reminded = 0
 
   for (let round = 0; ; round++) {
     const last = round >= rounds
@@ -116,9 +116,10 @@ export async function work(job: Work): Promise<Outcome> {
     forgot = Math.max(forgot, reply.forgot)
     if (reply.thought.trim()) thoughts.push(reply.thought.trim())
     const calls = last || offered.length === 0 ? [] : reply.calls
-    if (calls.length === 0 && offered.length > 0 && !last && !reminded && steps.length === 0 && !reply.done.stopped && !stopped() && PROMISE.test(reply.answer)) {
-      reminded = true
-      all.push({ role: 'assistant', content: reply.answer.trim() }, { role: 'user', content: 'Go ahead and use the tool now.' })
+    if (calls.length === 0 && offered.length > 0 && !last && reminded < 2 && steps.length === 0 && !reply.done.stopped && !stopped() && PROMISE.test(reply.answer)) {
+      // Small models sometimes announce a tool twice before they use it.
+      const now = reminded++ === 0 ? 'Go ahead and use the tool now.' : `Don't write about it. Call ${offered.map(nameOf).join(' or ')} now.`
+      all.push({ role: 'assistant', content: reply.answer.trim() }, { role: 'user', content: now })
       continue
     }
     if (calls.length === 0 || reply.done.stopped || stopped()) {

@@ -1,4 +1,4 @@
-import type { SystemInfo } from '../contracts/skill.ts'
+import type { SkillHost, SystemInfo } from '../contracts/skill.ts'
 import type { AgentStore, Held } from './agent/agents.ts'
 import type { Done, Message, Reply, Step } from './agent/work.ts'
 import type { ServerAddress } from './mcp/client.ts'
@@ -57,7 +57,15 @@ export interface LinkHost {
 }
 
 /** What an app gives to the parts that all apps share. */
+/** What only some systems can do. The others say so. */
+export type DeviceHost = Pick<SkillHost, 'apps' | 'terminal' | 'folders' | 'phone' | 'notify'>
+const missing = (where: string) => async (): Promise<never> => { throw new Error(`Only Stella on a ${where} can do this.`) }
+export const NOT_A_PHONE: Pick<DeviceHost, 'phone'> = { phone: { battery: missing('phone'), alarm: missing('phone'), timer: missing('phone'), torch: missing('phone'), settings: missing('phone') } }
+export const NOT_A_COMPUTER: Omit<DeviceHost, 'phone' | 'apps'> = { terminal: { run: missing('computer') }, folders: { plan: missing('computer'), sort: missing('computer') }, notify: missing('computer') }
+
 export interface AppHost extends AgentStore, LinkHost {
+  readonly device: DeviceHost
+  readPdf(path: string): Promise<string>
   /** What this device is called, until the user gives it another name. */
   deviceName(): Promise<string>
   power(): Promise<{ battery: number; charging: boolean }>
@@ -150,7 +158,7 @@ export function fromBase64(text: string): Uint8Array {
 }
 
 /** What `rust/app` does in the same way on every device. */
-export function nativeHost(call: Call): Omit<AppHost, 'platform' | 'deviceName' | 'power' | 'listen' | 'say' | 'hush' | 'start' | 'chooseModel' | 'connectCloud' | 'disconnectCloud' | 'cloudModels' | 'cloudGenerate' | 'openLink' | 'fetch' | 'secret' | 'setSecret' | 'addServer' | 'removeServer' | 'askServer'> {
+export function nativeHost(call: Call): Omit<AppHost, 'platform' | 'deviceName' | 'power' | 'device' | 'listen' | 'say' | 'hush' | 'start' | 'chooseModel' | 'connectCloud' | 'disconnectCloud' | 'cloudModels' | 'cloudGenerate' | 'openLink' | 'fetch' | 'secret' | 'setSecret' | 'addServer' | 'removeServer' | 'askServer'> {
   return {
     begin: (chatId, question) => call('begin', { chatId, question }),
     generate: (messages, tools, thinkLonger, onEvent) => call('generate', { messages, tools, thinkLonger }, onEvent),
@@ -190,6 +198,7 @@ export function nativeHost(call: Call): Omit<AppHost, 'platform' | 'deviceName' 
     lanBroadcast: async (port, data, ms) => (await call<{ host: string; data: string }[]>('lan_broadcast', { port, data: toBase64(data), ms })).map((reply) => ({ ...reply, data: fromBase64(reply.data) })),
     readPage: (url) => call('read_page', { url }),
     servers: () => call('servers'),
+    readPdf: (path) => call('read_pdf', { path }),
     link: () => call('link'),
     linkOn: (name, onEvent) => call('link_on', { name }, onEvent),
     linkOff: () => call('link_off'),

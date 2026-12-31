@@ -1,4 +1,5 @@
 import type { AgentData } from './agent/agents.ts'
+import { NOT_A_COMPUTER, NOT_A_PHONE } from './host.ts'
 import type { AddedServer, AppHost, CloudModel, LinkedDevice, LinkEvent, LocalModel, Memory, SavedTurn } from './host.ts'
 
 /** For working on the screen in a browser. Add ?fail, ?empty or ?slow to the address to see those cases. */
@@ -205,6 +206,11 @@ export const pretendHost: AppHost = {
     const result = method === 'initialize' ? {} : method === 'tools/list' ? { tools: [{ name: 'say', description: 'Says it again', inputSchema: { type: 'object' } }] } : { content: [{ type: 'text', text: `echo ${params.arguments.text}` }] }
     return { id, result }
   },
+  device: {
+    ...NOT_A_PHONE, ...NOT_A_COMPUTER,
+    apps: { list: async () => ['Calculator', 'Notes'], open: async (name) => name, close: async (name) => name },
+  },
+  async readPdf() { return 'A page of text.' },
   async deviceName() { return 'This device' },
   async power() { return { battery: 100, charging: true } },
   async link() { return { on: tellLink !== null, name: 'This device', code: null, address: '192.168.1.20', devices: linked.map((device) => ({ ...device })) } },

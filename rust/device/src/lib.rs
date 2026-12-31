@@ -1,11 +1,18 @@
 //! What skills can reach on a computer. Every part has its own limits, whatever the model or a skill asks for.
 
+#[cfg(not(target_os = "android"))]
+pub mod apps;
 pub mod download;
 pub mod fetch;
 pub mod files;
 pub mod lan;
 pub mod mcp;
+pub mod pdf;
 pub mod system;
+#[cfg(not(target_os = "android"))]
+pub mod terminal;
+#[cfg(not(target_os = "android"))]
+pub mod tidy;
 pub mod web;
 
 pub type Result<T> = std::result::Result<T, String>;

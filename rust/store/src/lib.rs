@@ -8,13 +8,14 @@ pub use context::messages;
 pub use journal::{Changes, Kind, News};
 pub use learn::{Fact, learn};
 
-use rusqlite::{Connection, OptionalExtension, Row, params};
+use rusqlite::{Connection, ErrorCode, OptionalExtension, Row, params};
 use serde::Serialize;
 use serde_json::Value;
-use std::path::Path;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const VERSION: i64 = 2;
+const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
 pub type Result<T> = std::result::Result<T, String>;
 
@@ -86,9 +87,50 @@ fn memory(row: &Row) -> rusqlite::Result<Memory> {
     Ok(Memory { id: row.get(0)?, text: row.get(1)? })
 }
 
+/// Whether the file is broken, and not only locked or without permission.
+fn is_damaged(path: &Path) -> bool {
+    let read = Connection::open(path).and_then(|db| db.query_row("SELECT count(*) FROM sqlite_master", [], |row| row.get::<_, i64>(0)));
+    matches!(read, Err(rusqlite::Error::SqliteFailure(error, _)) if matches!(error.code, ErrorCode::NotADatabase | ErrorCode::DatabaseCorrupt))
+}
+
+fn copy_of(path: &Path) -> PathBuf {
+    path.with_extension("copy.db")
+}
+
 impl Store {
+    /// If the file is damaged, the last copy takes its place. The damaged one is kept next to it.
     pub fn open(path: &Path) -> Result<Store> {
+        let copy = copy_of(path);
+        if path.exists() && copy.exists() && is_damaged(path) {
+            let moved = |error: std::io::Error| format!("Stella's saved data is damaged, and the copy could not be used: {error}");
+            for ending in ["db-wal", "db-shm"] {
+                let _ = std::fs::remove_file(path.with_extension(ending));
+            }
+            std::fs::rename(path, path.with_extension("damaged.db")).map_err(moved)?;
+            std::fs::copy(&copy, path).map_err(moved)?;
+        }
         Store::set_up(Connection::open(path).map_err(problem)?)
+    }
+
+    /// Makes a copy for the day that the file is damaged, unless there is one from today.
+    pub fn copy(path: &Path) -> Result<()> {
+        let copy = copy_of(path);
+        let fresh = copy.metadata().and_then(|about| about.modified()).is_ok_and(|time| time.elapsed().is_ok_and(|age| age < DAY));
+        if fresh {
+            return Ok(());
+        }
+        let new = path.with_extension("new.db");
+        let _ = std::fs::remove_file(&new);
+        let db = Connection::open(path).map_err(problem)?;
+        db.execute("VACUUM INTO ?1", [new.to_string_lossy()]).map_err(problem)?;
+        std::fs::rename(new, copy).map_err(|error| format!("The copy of your chats could not be saved: {error}"))
+    }
+
+    /// What the user deletes must not live on in the copy. The next start makes a new one.
+    fn drop_copy(&self) {
+        if let Some(path) = self.db.path().filter(|path| !path.is_empty()) {
+            let _ = std::fs::remove_file(copy_of(Path::new(path)));
+        }
     }
 
     pub fn in_memory() -> Result<Store> {
@@ -157,6 +199,7 @@ impl Store {
     }
 
     pub fn delete_chat(&self, id: i64) -> Result<()> {
+        self.drop_copy();
         self.whole(|| {
             self.forget_turns(id)?;
             self.removed(Kind::Chat, id)?;
@@ -310,6 +353,7 @@ impl Store {
     }
 
     pub fn forget(&self, id: i64) -> Result<()> {
+        self.drop_copy();
         self.whole(|| {
             self.removed(Kind::Memory, id)?;
             self.db.execute("DELETE FROM memories WHERE id = ?1", [id]).map_err(problem)?;
@@ -321,6 +365,28 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_damaged_file_is_replaced_by_its_copy() {
+        let folder = std::env::temp_dir().join(format!("stella-copy-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("stella.db");
+        let store = Store::open(&path).unwrap();
+        store.new_chat("Tea").unwrap();
+        Store::copy(&path).unwrap();
+        store.new_chat("Later").unwrap();
+        drop(store);
+        std::fs::write(&path, "x".repeat(20_000)).unwrap();
+        let store = Store::open(&path).unwrap();
+        let chats = store.chats("").unwrap();
+        assert_eq!(chats.iter().map(|chat| chat.title.as_str()).collect::<Vec<_>>(), ["Tea"]);
+        assert!(folder.join("stella.damaged.db").exists());
+        // A deleted chat is not kept in the copy.
+        store.delete_chat(chats[0].id).unwrap();
+        assert!(!folder.join("stella.copy.db").exists());
+        drop(store);
+        std::fs::remove_dir_all(folder).unwrap();
+    }
     use serde_json::json;
 
     fn fact(topic: Option<&str>, text: &str) -> Fact {

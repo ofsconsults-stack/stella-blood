@@ -109,6 +109,9 @@
           "url": "https://site.web.api.espn.com/*"
         },
         {
+          "url": "https://www.deribit.com/*"
+        },
+        {
           "url": "https://www.ebi.ac.uk/*"
         },
         {
