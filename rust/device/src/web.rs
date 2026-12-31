@@ -1,6 +1,6 @@
 //! Reads pages of the public internet. Never the user's own network: a page could name an address there.
 
-use crate::Result;
+use crate::{Result, client};
 use reqwest::{Client, Url, redirect::Policy};
 use serde::Serialize;
 use std::net::IpAddr;
@@ -49,7 +49,7 @@ async fn client_for(url: &Url) -> Result<Client> {
     if addresses.is_empty() || !addresses.iter().all(|address| public(address.ip())) {
         return Err(format!("{host} is not on the public internet."));
     }
-    Client::builder()
+    client()
         .user_agent("Mozilla/5.0 (compatible; Stella/0.1)")
         .redirect(Policy::none())
         // A proxy would look the name up again.

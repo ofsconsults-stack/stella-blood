@@ -6,6 +6,10 @@ import type { ServerAddress } from './mcp/client.ts'
 export interface Learned { memory: { id: number; text: string }; replaced: string | null }
 export interface Begun { chat: number; turn: number; learned: Learned[]; messages: Message[] }
 export interface ReplyEvent { kind: 'thought' | 'answer'; text: string }
+export interface Model { name: string; context: number; canThinkLonger: boolean; canUseTools: boolean }
+export interface SavedChat { id: number; title: string; updated: number }
+export interface SavedTurn { id: number; question: string; thought: string; answer: string; steps: Step[]; done: Done | null }
+export interface Memory { id: number; text: string }
 export interface AddedServer { name: string; server: ServerAddress }
 
 /** What an app gives to the parts that all apps share. */
@@ -19,6 +23,15 @@ export interface AppHost extends AgentStore {
   /** Saves the reply to a question. */
   finish(turn: number, reply: { thought: string; answer: string; steps: Step[]; done: Done }): Promise<void>
   stop(): Promise<void>
+  chats(search: string): Promise<SavedChat[]>
+  turns(chatId: number): Promise<SavedTurn[]>
+  renameChat(id: number, title: string): Promise<void>
+  deleteChat(id: number): Promise<void>
+  memories(): Promise<Memory[]>
+  /** Null if Stella knew this already. */
+  addMemory(text: string): Promise<Learned | null>
+  editMemory(id: number, text: string): Promise<void>
+  forget(id: number): Promise<void>
   /** Reaches only the addresses that skills have declared. */
   fetch(url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }): Promise<Response>
   /** Null if there is none. */
@@ -39,4 +52,52 @@ export interface AppHost extends AgentStore {
   addServer(name: string, server: ServerAddress, keys: Record<string, string>): Promise<boolean>
   removeServer(name: string): Promise<void>
   askServer(name: string, message: object): Promise<unknown>
+}
+
+/** Sends a command to `rust/app`. `onEvent` gets the parts of a reply while it is written. */
+export type Call = <T>(command: string, args?: object, onEvent?: (event: never) => void) => Promise<T>
+
+export function toBase64(bytes: Uint8Array): string {
+  let text = ''
+  // More arguments than this don't fit in one call.
+  for (let i = 0; i < bytes.length; i += 8192) text += String.fromCharCode(...bytes.subarray(i, i + 8192))
+  return btoa(text)
+}
+export function fromBase64(text: string): Uint8Array {
+  const raw = atob(text)
+  const bytes = new Uint8Array(raw.length)
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i)
+  return bytes
+}
+
+/** What `rust/app` does in the same way on every device. */
+export function nativeHost(call: Call): Omit<AppHost, 'platform' | 'fetch' | 'secret' | 'setSecret' | 'addServer' | 'removeServer' | 'askServer'> {
+  return {
+    begin: (chatId, question) => call('begin', { chatId, question }),
+    generate: (messages, tools, thinkLonger, onEvent) => call('generate', { messages, tools, thinkLonger }, onEvent),
+    finish: (turn, { thought, answer, steps, done }) => call('finish', { turn, thought, answer, steps, done }),
+    stop: () => call('stop'),
+    chats: (search) => call('chats', { search }),
+    turns: (id) => call('turns', { id }),
+    renameChat: (id, title) => call('rename_chat', { id, title }),
+    deleteChat: (id) => call('delete_chat', { id }),
+    memories: () => call('memories'),
+    addMemory: (text) => call('add_memory', { text }),
+    editMemory: (id, text) => call('edit_memory', { id, text }),
+    forget: (id) => call('forget', { id }),
+    agents: () => call('agents'),
+    saveAgent: (id, data) => call('save_agent', { id, data }),
+    deleteAgent: (id) => call('delete_agent', { id }),
+    setting: (scope, key) => call('setting', { scope, key }),
+    setSetting: (scope, key, value) => call('set_setting', { scope, key, value }),
+    files: () => call('files'),
+    readFile: async (path) => fromBase64(await call<string>('read_file', { path })),
+    writeFile: (path, bytes) => call('write_file', { path, bytes: toBase64(bytes) }),
+    deleteFile: (path) => call('delete_file', { path }),
+    systemInfo: () => call('system_info'),
+    lanTcp: async (host, port, data) => fromBase64(await call<string>('lan_tcp', { host, port, data: toBase64(data) })),
+    lanBroadcast: async (port, data, ms) => (await call<{ host: string; data: string }[]>('lan_broadcast', { port, data: toBase64(data), ms })).map((reply) => ({ ...reply, data: fromBase64(reply.data) })),
+    readPage: (url) => call('read_page', { url }),
+    servers: () => call('servers'),
+  }
 }

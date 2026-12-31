@@ -1,7 +1,7 @@
 //! Connections to MCP servers: programs on this computer, or addresses on the internet.
 //! What the messages mean is decided in `shared/mcp`. This only carries them.
 
-use crate::Result;
+use crate::{Result, client};
 use reqwest::{Client, Url, redirect::Policy};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -148,7 +148,7 @@ impl Connection {
             }
             Server::Web { url } => Link::Web(Web {
                 // Another address must not get the user's keys.
-                client: Client::builder().redirect(Policy::none()).timeout(PATIENCE).build().map_err(|error| error.to_string())?,
+                client: client().redirect(Policy::none()).timeout(PATIENCE).build().map_err(|error| error.to_string())?,
                 url: Url::parse(url).map_err(|error| error.to_string())?,
                 keys,
                 session: Mutex::new(None),

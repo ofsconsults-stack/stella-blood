@@ -1,13 +1,117 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-mod chat;
-mod device;
-mod engine;
-mod library;
+use serde_json::Value;
+use std::path::PathBuf;
+use std::sync::Arc;
+use stella_app::{App, Command, Places, server_name};
+use stella_device::mcp::{Keys, Server};
+use tauri::ipc::Channel;
+use tauri::{AppHandle, Manager, State};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
-use chat::Chat;
-use stella_store::Store;
-use tauri::Manager;
+async fn blocking<T: Send + 'static>(work: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(work).await.map_err(|error| error.to_string())?
+}
+
+/// Everything that needs no window of the system. See `Command`.
+#[tauri::command]
+async fn call(command: Command, events: Channel<Value>, stella: State<'_, App>) -> Result<Value, String> {
+    stella.call(command, Arc::new(move |event| events.send(event).is_ok())).await
+}
+
+/// Opens the model given on the command line, or else the one that was used last.
+#[tauri::command]
+async fn start(stella: State<'_, App>) -> Result<Option<Value>, String> {
+    let given = std::env::args_os().nth(1).map(PathBuf::from);
+    match given.or_else(|| stella.last_model()) {
+        Some(path) => stella.open_model(path).await.map(Some),
+        None => Ok(None),
+    }
+}
+
+/// Lets the user pick a file. The window never handles paths itself.
+#[tauri::command]
+async fn choose_model(app: AppHandle, stella: State<'_, App>) -> Result<Option<Value>, String> {
+    let picked = blocking(move || Ok(app.dialog().file().set_title("Open a model").add_filter("GGUF model", &["gguf"]).blocking_pick_file())).await?;
+    let Some(file) = picked else { return Ok(None) };
+    let path = file.into_path().map_err(|error| error.to_string())?;
+    stella.open_model(path).await.map(Some)
+}
+
+fn entry(key: &str) -> Result<keyring::Entry, String> {
+    keyring::Entry::new("Stella", key).map_err(|error| format!("The key store of this computer can't be used: {error}"))
+}
+
+fn read_secret(key: &str) -> Result<Option<String>, String> {
+    match entry(key)?.get_password() {
+        Ok(secret) => Ok(Some(secret)),
+        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(error) => Err(format!("The key store of this computer can't be used: {error}")),
+    }
+}
+
+fn write_secret(key: &str, value: Option<&str>) -> Result<(), String> {
+    let entry = entry(key)?;
+    match value.map_or_else(|| entry.delete_credential(), |value| entry.set_password(value)) {
+        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Err(error) => Err(format!("The key store of this computer can't be used: {error}")),
+    }
+}
+
+/// The keys of MCP servers never go back to the window.
+fn for_skills(key: &str) -> Result<(), String> {
+    if key.starts_with("mcp.") { Err("That key belongs to a server.".into()) } else { Ok(()) }
+}
+
+#[tauri::command]
+async fn secret(key: String) -> Result<Option<String>, String> {
+    for_skills(&key)?;
+    blocking(move || read_secret(&key)).await
+}
+
+#[tauri::command]
+async fn set_secret(key: String, value: Option<String>) -> Result<(), String> {
+    for_skills(&key)?;
+    blocking(move || write_secret(&key, value.as_deref())).await
+}
+
+/// Asks with a window of the system, which no text from a model or a server can answer. False if the user said no.
+#[tauri::command]
+async fn add_server(name: String, server: Server, keys: Keys, app: AppHandle, stella: State<'_, App>) -> Result<bool, String> {
+    server_name(&name)?;
+    let what = server.describe()?;
+    let question = match server {
+        Server::Program { .. } => format!("Stella will run this program, which can do everything you can do on this computer:\n\n{what}\n\nOnly add servers that you trust."),
+        Server::Web { .. } => format!("Stella will send requests, and what you write in them, to:\n\n{what}\n\nOnly add servers that you trust."),
+    };
+    let title = format!("Add {name}?");
+    let agreed = blocking(move || {
+        let buttons = MessageDialogButtons::OkCancelCustom("Add server".into(), "Cancel".into());
+        Ok(app.dialog().message(question).title(title).kind(MessageDialogKind::Warning).buttons(buttons).blocking_show())
+    });
+    if !agreed.await? {
+        return Ok(false);
+    }
+    let secret = format!("mcp.{name}");
+    let keys = if keys.is_empty() { None } else { Some(serde_json::to_string(&keys).map_err(|error| error.to_string())?) };
+    blocking(move || write_secret(&secret, keys.as_deref())).await?;
+    stella.add_server(name, &server).await.map(|()| true)
+}
+
+#[tauri::command]
+async fn remove_server(name: String, stella: State<'_, App>) -> Result<(), String> {
+    let secret = format!("mcp.{name}");
+    blocking(move || write_secret(&secret, None)).await?;
+    stella.remove_server(name).await
+}
+
+#[tauri::command]
+async fn ask_server(name: String, message: Value, stella: State<'_, App>) -> Result<Value, String> {
+    let secret = format!("mcp.{name}");
+    // A computer without a key store can still use servers that need no key.
+    let keys = move || read_secret(&secret).ok().flatten().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default();
+    stella.ask_server(name, &message, keys).await
+}
 
 fn main() {
     tauri::Builder::default()
@@ -15,59 +119,21 @@ fn main() {
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
-            let folder = app.path().resource_dir()?.join("engines");
-            let data = app.path().app_data_dir()?;
-            // The window explains a problem with the data, so it isn't fatal here.
-            let store = std::fs::create_dir_all(&data)
-                .map_err(|error| format!("Stella could not create the folder for your chats: {error}"))
-                .and_then(|()| Store::open(&data.join("stella.db")));
-            let chat = Chat::new(folder, store);
+            let path = app.path();
+            // Documents/Stella, where the user can see and add files.
+            let files = path.document_dir().or_else(|_| path.home_dir())?.join("Stella");
+            let stella = App::new(Places { engines: path.resource_dir()?.join("engines"), data: path.app_data_dir()?, files });
             // `stella --check model.gguf` answers one question without a window, to test an installation.
             let mut arguments = std::env::args_os().skip(1);
             if arguments.next().is_some_and(|first| first == "--check") {
-                let result = chat.check(&std::path::PathBuf::from(arguments.next().unwrap_or_default()));
+                let result = stella.check(&PathBuf::from(arguments.next().unwrap_or_default()));
                 println!("{}", result.as_ref().unwrap_or_else(|error| error));
                 std::process::exit(result.is_err() as i32);
             }
-            app.manage(chat);
-            app.manage(device::Servers::default());
+            app.manage(stella);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
-            chat::start,
-            chat::choose_model,
-            chat::begin,
-            chat::generate,
-            chat::stop,
-            library::chats,
-            library::turns,
-            library::rename_chat,
-            library::delete_chat,
-            library::memories,
-            library::add_memory,
-            library::edit_memory,
-            library::forget,
-            library::finish,
-            library::agents,
-            library::save_agent,
-            library::delete_agent,
-            device::setting,
-            device::set_setting,
-            device::secret,
-            device::set_secret,
-            device::files,
-            device::read_file,
-            device::write_file,
-            device::delete_file,
-            device::system_info,
-            device::lan_tcp,
-            device::lan_broadcast,
-            device::read_page,
-            device::servers,
-            device::add_server,
-            device::remove_server,
-            device::ask_server,
-        ])
+        .invoke_handler(tauri::generate_handler![call, start, choose_model, secret, set_secret, add_server, remove_server, ask_server])
         .run(tauri::generate_context!())
         .expect("Stella could not start");
 }

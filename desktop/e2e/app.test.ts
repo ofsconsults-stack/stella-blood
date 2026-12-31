@@ -157,29 +157,29 @@ test('the real model works as a background agent', async () => {
 })
 
 test('skills reach files, settings, the key store and this computer, but not more', async () => {
-  const native = (command: string, args = {}) => page.evaluate(async ([command, args]) => {
+  const native = (name: string, args = {}) => page.evaluate(async ([name, args]) => {
     try {
-      const result = await (window as any).__TAURI_INTERNALS__.invoke(command, args)
-      return result instanceof ArrayBuffer ? [...new Uint8Array(result)] : result
+      return await (window as any).__TAURI_INTERNALS__.invoke(name, args)
     } catch (error) { return { refused: String(error) } }
-  }, [command, args] as const)
-  await native('write_file', { path: 'test/hello.txt', bytes: [104, 105] })
-  expect(await native('read_file', { path: 'test/hello.txt' })).toEqual([104, 105])
-  expect(await native('files')).toContainEqual(expect.objectContaining({ path: 'test/hello.txt', size: 2 }))
-  await native('delete_file', { path: 'test/hello.txt' })
-  expect(await native('files')).toEqual([])
-  expect(await native('write_file', { path: '../outside.txt', bytes: [1] })).toHaveProperty('refused')
-  await native('set_setting', { scope: 'skill.test', key: 'a', value: { b: [1] } })
-  expect(await native('setting', { scope: 'skill.test', key: 'a' })).toEqual({ b: [1] })
-  expect(await native('set_setting', { scope: 'mcp', key: 'a', value: { kind: 'program', command: 'calc' } })).toHaveProperty('refused')
+  }, [name, args] as const)
+  const call = async (command: string, args = {}) => native('call', { command: { command, ...args }, events: '__CHANNEL__:0' })
+  await call('write_file', { path: 'test/hello.txt', bytes: 'aGk=' })
+  expect(await call('read_file', { path: 'test/hello.txt' })).toBe('aGk=')
+  expect(await call('files')).toContainEqual(expect.objectContaining({ path: 'test/hello.txt', size: 2 }))
+  await call('delete_file', { path: 'test/hello.txt' })
+  expect(await call('files')).toEqual([])
+  expect(await call('write_file', { path: '../outside.txt', bytes: 'aGk=' })).toHaveProperty('refused')
+  await call('set_setting', { scope: 'skill.test', key: 'a', value: { b: [1] } })
+  expect(await call('setting', { scope: 'skill.test', key: 'a' })).toEqual({ b: [1] })
+  expect(await call('set_setting', { scope: 'mcp', key: 'a', value: { kind: 'program', command: 'calc' } })).toHaveProperty('refused')
   await native('set_secret', { key: 'test.key', value: 'x' })
   expect(await native('secret', { key: 'test.key' })).toBe('x')
   await native('set_secret', { key: 'test.key', value: null })
   expect(await native('secret', { key: 'test.key' })).toBeNull()
   expect(await native('secret', { key: 'mcp.a' })).toHaveProperty('refused')
-  expect(await native('system_info')).toMatchObject({ cores: expect.any(Number), disks: expect.arrayContaining([expect.anything()]) })
-  expect(await native('read_page', { url: 'http://127.0.0.1:9333/json/version' })).toHaveProperty('refused')
-  expect(await native('read_page', { url: 'https://example.com' })).toMatchObject({ text: expect.stringContaining('Example Domain') })
+  expect(await call('system_info')).toMatchObject({ cores: expect.any(Number), disks: expect.arrayContaining([expect.anything()]) })
+  expect(await call('read_page', { url: 'http://127.0.0.1:9333/json/version' })).toHaveProperty('refused')
+  expect(await call('read_page', { url: 'https://example.com' })).toMatchObject({ text: expect.stringContaining('Example Domain') })
 })
 
 test('chats, memories and the last model survive a restart', async () => {

@@ -55,17 +55,18 @@ export function generate(): Record<string, string> {
       '',
     ].join('\n')
   }
-  const hosts = all.filter(({ info }) => info.platforms.includes('desktop')).flatMap(({ info }) => info.hosts)
+  // The registry is the list of MCP servers on the Hub page.
+  const hosts = (platform: 'desktop' | 'mobile') => [...new Set([...all.filter(({ info }) => info.platforms.includes(platform)).flatMap(({ info }) => info.hosts), 'registry.modelcontextprotocol.io'])].sort()
   return {
     'skills/index.desktop.ts': index('desktop'),
     'skills/index.mobile.ts': index('mobile'),
+    'rust/mobile/src/hosts.json': `${JSON.stringify(hosts('mobile'), null, 2)}\n`,
     'desktop/src-tauri/capabilities/skills.json': `${JSON.stringify({
       $schema: '../gen/schemas/desktop-schema.json',
       identifier: 'skills',
       description: `The only internet addresses that skills can reach. ${note}`,
       windows: ['main'],
-      // The registry is the list of MCP servers on the Hub page.
-      permissions: [{ identifier: 'http:default', allow: [...new Set([...hosts, 'registry.modelcontextprotocol.io'])].sort().map((host) => ({ url: `https://${host}/*` })) }],
+      permissions: [{ identifier: 'http:default', allow: hosts('desktop').map((host) => ({ url: `https://${host}/*` })) }],
     }, null, 2)}\n`,
   }
 }

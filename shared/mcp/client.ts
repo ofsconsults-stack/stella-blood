@@ -92,7 +92,7 @@ const RUNNERS: Record<string, (id: string, version?: string) => { command: strin
 /** Reads a page of the official registry. Leaves out servers that can't be started from what the registry says. */
 export function readRegistry(page: { servers?: Listed[] }, programs: boolean): FoundServer[] {
   return (page.servers ?? []).flatMap(({ server }): FoundServer[] => {
-    const about = { name: server.title ?? server.name.split('/').at(-1)!, description: server.description ?? '' }
+    const about = { name: (server.title ?? server.name.split('/').at(-1)!).trim().slice(0, 60).trim(), description: server.description ?? '' }
     const keys = (inputs: Input[] = []) => inputs.map(({ name, description, isRequired }) => ({ name, description: description ?? '', required: isRequired ?? false }))
     const remote = server.remotes?.find((r) => r.type === 'streamable-http' && r.url.startsWith('https://') && !r.url.includes('{'))
     if (remote) return [{ ...about, server: { kind: 'web', url: remote.url }, keys: keys(remote.headers) }]

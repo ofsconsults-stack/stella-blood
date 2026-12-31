@@ -30,7 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Shared Rust libraries
-        run: bash tools/ci/explain.sh cargo test -p chat-format -p stella-store -p stella-device
+        run: bash tools/ci/explain.sh cargo test -p chat-format -p stella-store -p stella-device -p stella-app -p stella-mobile
       - run: npm ci --ignore-scripts
       - run: npm run types
         working-directory: desktop
