@@ -50,12 +50,11 @@ export function App({ host }: { host: AppHost }) {
   const wide = width >= 1000
 
   useEffect(() => { assistant.load().catch(onProblem) }, [assistant])
-  // Agents that repeat. They only run while Stella is open and has a model.
+  // Agents that repeat, and skills that work in the background. They only run while Stella is open.
   useEffect(() => {
-    if (!usable) return
-    const timer = setInterval(() => { agents.tick().catch(onProblem) }, 30_000)
+    const timer = setInterval(() => { assistant.tick().catch(onProblem) }, 30_000)
     return () => clearInterval(timer)
-  }, [agents, usable])
+  }, [assistant])
   // Back leads to More from its pages, then to the chat, and then out of the app.
   useEffect(() => {
     const listener = BackHandler.addEventListener('hardwareBackPress', () => {

@@ -55,6 +55,8 @@ export interface Skill {
   /** Keys are names of operations. The other operations are only for the app's own screens. */
   tools: Record<string, Tool>
   operations: Record<string, (host: SkillHost, args: Record<string, unknown>) => Promise<SkillResult>>
+  /** An operation that runs every few minutes while the app is open, unless the skill is turned off. It must be quick if there is nothing to do. */
+  background?: string
 }
 
 /** What SKILL.md says about a skill. `tools/skills.ts` collects these into an index. */

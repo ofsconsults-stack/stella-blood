@@ -308,6 +308,10 @@
   "mobile/xlsx_spreadsheet_processing"
  ],
  "homes": {
+  "app: cloud models": [
+   "desktop/nvidia_api",
+   "mobile/cloud_ai_provider_api_reference"
+  ],
   "anatomy": [
    "desktop/anatomy_3d_modeling"
   ],
@@ -505,10 +509,6 @@
    "desktop/spotify_mcp",
    "mobile/email_client"
   ],
-  "later: cloud models": [
-   "desktop/nvidia_api",
-   "mobile/cloud_ai_provider_api_reference"
-  ],
   "later: computer control": [
    "builtin/browser_control",
    "builtin/claude_code",
@@ -541,17 +541,12 @@
    "desktop/self_evolution"
   ],
   "later: trading lab": [
-   "desktop/hummingbot_backtest",
    "desktop/hummingbot_installer",
    "desktop/hummingbot_live_trade",
-   "desktop/hummingbot_paper_trade",
-   "desktop/hummingbot_strategy_learn",
    "desktop/openbb_options_data",
-   "desktop/stella_trading",
    "desktop/stella_trading_orderflow",
    "desktop/wallet_connector",
-   "desktop/whale_watcher_cex",
-   "mobile/stella_trading"
+   "desktop/whale_watcher_cex"
   ],
   "later: updates and repair": [
    "builtin/auto_heal",
@@ -793,6 +788,13 @@
   "trade_journal": [
    "desktop/openalice_portfolio",
    "desktop/openalice_trading_journal"
+  ],
+  "trading_lab": [
+   "desktop/hummingbot_backtest",
+   "desktop/hummingbot_paper_trade",
+   "desktop/hummingbot_strategy_learn",
+   "desktop/stella_trading",
+   "mobile/stella_trading"
   ],
   "tutor": [
    "desktop/openmaic_classroom",

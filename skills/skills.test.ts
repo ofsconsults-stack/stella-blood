@@ -82,6 +82,7 @@ test('requests find the right skill', () => {
   assert.equal(first('Add milk to my to-do list'), 'tasks')
   assert.equal(first('How far is Ibadan from Lagos?'), 'places')
   assert.equal(first('What is the RSI of AAPL stock?'), 'stocks')
+  assert.equal(first('Paper trade solana for me'), 'trading_lab')
   assert.equal(first('Read the file plan.docx'), 'files')
   for (const request of ['Hello', 'Write a poem about my cat', 'My name is Ada', 'Thank you!']) assert.equal(first(request), undefined, request)
 })

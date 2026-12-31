@@ -28,6 +28,9 @@
           "url": "https://api.github.com/*"
         },
         {
+          "url": "https://api.hyperliquid.xyz/*"
+        },
+        {
           "url": "https://api.open-meteo.com/*"
         },
         {

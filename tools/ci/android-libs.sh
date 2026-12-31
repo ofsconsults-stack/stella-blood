@@ -37,7 +37,8 @@ cp target/$triple/release/libstella_mobile.so "$out/"
 # A function that Android 7 doesn't have would only be missed there, when the library is loaded.
 sysroot=$ndk/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/$triple/$oldest
 known=$(mktemp)
-for stub in "$sysroot"/*.so; do "$bin/llvm-nm" -D --defined-only --format=just-symbols "$stub"; done | sed 's/@.*//' | sort -u > "$known"
+# libc++.so there is a text file, and the C++ library is built in anyway.
+for stub in "$sysroot"/*.so; do [[ $stub == */libc++* ]] || "$bin/llvm-nm" -D --defined-only --format=just-symbols "$stub"; done | sed 's/@.*//' | sort -u > "$known"
 bad=0
 for library in "$out"/*.so; do
   missing=$("$bin/llvm-readelf" --dyn-syms -W "$library" | awk '$7 == "UND" && $5 == "GLOBAL" { print $8 }' | sed 's/@.*//' | sort -u | comm -23 - "$known" | tr '\n' ' ')

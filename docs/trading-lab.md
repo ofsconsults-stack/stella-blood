@@ -65,7 +65,9 @@ and only venues with an official way in can get one.
 | One description for every market | `contracts/market.ts` | Done |
 | Price feeds: Gate, Hyperliquid, any ccxt exchange | `trading/feeds/` | Tested with real prices |
 | Refusing broken and old prices | `trading/check-book.ts` | Tested |
-| Background loop, recorder, backtests, training, live orders | | Not started |
+| Strategies as data, walk-forward tests, a trained model | `trading/strategies.ts`, `trading/backtest.ts` | Tested, also that no strategy can see the future |
+| Simulated account at live prices, checked every hour, learns again every day | `trading/paper.ts`, the skill `trading_lab` | Tested with real prices. Runs while Stella is open |
+| Signals from news and on-chain flows, exchanges besides Hyperliquid in the lab, live orders | | Not started |
 
 The paper account only buys and sells what it holds. Short selling and borrowed money come with stage 3.
 

@@ -46,13 +46,11 @@ export function App({ host }: { host: Host }) {
     assistant.load().catch(onProblem)
   })
 
-  // Agents that repeat. They only run while Stella is open and has a model.
+  // Agents that repeat, and skills that work in the background. They only run while Stella is open.
   useEffect(() => {
-    if (!usable) return
-    const tick = () => { assistant.agents.tick().catch(onProblem) }
-    const timer = setInterval(tick, 30_000)
+    const timer = setInterval(() => { assistant.tick().catch(onProblem) }, 30_000)
     return () => clearInterval(timer)
-  }, [assistant, usable])
+  }, [assistant])
 
   useEffect(() => {
     if (usable && !busy && page === 'chat') input.current?.focus()

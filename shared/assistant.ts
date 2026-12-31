@@ -12,6 +12,7 @@ import { Models } from './models/models.ts'
 const AGENT = 'You are a background agent of Stella, a personal assistant. Work on the goal by yourself with your tools, one step at a time. The user can\'t answer questions. When you are done, write the result for the user, briefly and with the facts you found. If something failed, say so. Never make up a result.'
 const CHAT_ROUNDS = 5
 const AGENT_ROUNDS = 10
+const BACKGROUND_EVERY = 5 * 60_000
 
 const STOPPED: Reply = { thought: '', answer: '', calls: [], forgot: 0, done: { tokens: 0, seconds: 0, stopped: true, cutShort: false } }
 
@@ -43,6 +44,7 @@ export class Assistant {
   #approvals: Open[] = []
   #listeners = new Set<() => void>()
   #lastId = 0
+  #background = 0
 
   constructor(host: AppHost, skills: IndexedSkill[]) {
     this.#host = host
@@ -113,6 +115,16 @@ export class Assistant {
   /** For screens that belong to a skill, such as connecting a lamp. */
   run(skill: string, operation: string, args: Record<string, unknown> = {}): Promise<SkillResult> {
     return this.hub.all().find((s) => s.name === skill)!.skill!.operations[operation]!(this.hostFor(skill), args)
+  }
+
+  /** Runs what is due. The app calls this twice a minute while it is open. */
+  async tick(now = Date.now()) {
+    if (this.models.current() && !this.models.state().opening) await this.agents.tick(now)
+    if (now - this.#background < BACKGROUND_EVERY) return
+    this.#background = now
+    for (const { name, skill } of this.hub.skills()) {
+      if (skill?.background) await skill.operations[skill.background]!(this.hostFor(name), {})
+    }
   }
 
   ask({ chatId, question, thinkLonger, recent, onBegin, onRound, onEvent, onSteps }: Ask): Promise<Outcome> {

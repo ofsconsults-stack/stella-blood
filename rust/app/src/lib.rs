@@ -7,7 +7,7 @@ mod cloud;
 mod engine;
 
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
-use chat::{Chat, ModelView, lock};
+use chat::{Chat, lock};
 use chat_format::Message;
 pub use cloud::{Access, CloudModel, Question};
 use serde::{Deserialize, Serialize};
