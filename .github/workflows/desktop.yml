@@ -78,6 +78,13 @@ jobs:
           ls -R "$(dirname "$exe")"
           echo "STELLA_EXE=$(cygpath -w "$exe")" >> "$GITHUB_ENV"
           echo "STELLA_MODEL=$(cygpath -w "$PWD/vendor/k2.gguf")" >> "$GITHUB_ENV"
+      # WebView2 ignores WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS on this machine, but follows this policy.
+      - name: Let Playwright reach the window
+        shell: pwsh
+        run: |
+          $key = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item -Path $key -Force | Out-Null
+          New-ItemProperty -Path $key -Name 'stella.exe' -Value '--remote-debugging-port=9333' | Out-Null
       - name: Use the real app
         run: bash ../tools/ci/explain.sh npm run e2e:app
         working-directory: desktop
