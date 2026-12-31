@@ -17,8 +17,12 @@ function describe(change: Change): string {
   return `at speed ${change.speed}`
 }
 
-export const smartHome: Skill = {
+export const skill: Skill = {
   name: 'smart_home',
+  tools: {
+    devices: { description: 'Lists the lights, plugs and fans at home.', parameters: {} },
+    command: { description: 'Controls lights, plugs and fans at home.', parameters: { text: { type: 'string', description: 'The request in plain words, such as "turn off the bedroom lights"' } } },
+  },
   operations: {
     async brands() {
       const data = Object.entries(drivers).map(([key, { name, fields }]) => ({ key, name, fields }))

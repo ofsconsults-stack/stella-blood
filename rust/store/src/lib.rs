@@ -8,6 +8,7 @@ pub use learn::{Fact, learn};
 
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::Serialize;
+use serde_json::Value;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -33,8 +34,16 @@ pub struct Turn {
     pub question: String,
     pub thought: String,
     pub answer: String,
+    /// The tools that were used.
+    pub steps: Value,
     /// How the reply ended. Null if it was never finished.
-    pub done: serde_json::Value,
+    pub done: Value,
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Agent {
+    pub id: i64,
+    pub data: Value,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -142,13 +151,15 @@ impl Store {
     }
 
     pub fn turns(&self, chat: i64) -> Result<Vec<Turn>> {
-        self.list("SELECT id, question, thought, answer, done FROM turns WHERE chat = ?1 ORDER BY id", [chat], |row| {
-            let done: Option<String> = row.get(4)?;
+        self.list("SELECT id, question, thought, answer, steps, done FROM turns WHERE chat = ?1 ORDER BY id", [chat], |row| {
+            let steps: String = row.get(4)?;
+            let done: Option<String> = row.get(5)?;
             Ok(Turn {
                 id: row.get(0)?,
                 question: row.get(1)?,
                 thought: row.get(2)?,
                 answer: row.get(3)?,
+                steps: serde_json::from_str(&steps).unwrap_or_default(),
                 done: done.and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default(),
             })
         })
@@ -162,11 +173,37 @@ impl Store {
         Ok(turn)
     }
 
-    pub fn answer(&self, turn: i64, thought: &str, answer: &str, done: &impl Serialize) -> Result<()> {
-        let done = serde_json::to_string(done).map_err(|error| error.to_string())?;
+    pub fn answer(&self, turn: i64, thought: &str, answer: &str, steps: &Value, done: &Value) -> Result<()> {
         self.db
-            .execute("UPDATE turns SET thought = ?2, answer = ?3, done = ?4 WHERE id = ?1", params![turn, thought, answer, done])
+            .execute(
+                "UPDATE turns SET thought = ?2, answer = ?3, steps = ?4, done = ?5 WHERE id = ?1",
+                params![turn, thought, answer, steps.to_string(), done.to_string()],
+            )
             .map_err(problem)?;
+        Ok(())
+    }
+
+    /// The newest first.
+    pub fn agents(&self) -> Result<Vec<Agent>> {
+        self.list("SELECT id, data FROM agents ORDER BY id DESC", [], |row| {
+            let data: String = row.get(1)?;
+            Ok(Agent { id: row.get(0)?, data: serde_json::from_str(&data).unwrap_or_default() })
+        })
+    }
+
+    /// Without an id, this adds an agent. Returns its id.
+    pub fn save_agent(&self, id: Option<i64>, data: &Value) -> Result<i64> {
+        let data = data.to_string();
+        if let Some(id) = id {
+            self.db.execute("UPDATE agents SET data = ?2 WHERE id = ?1", params![id, data]).map_err(problem)?;
+            return Ok(id);
+        }
+        self.db.execute("INSERT INTO agents (data) VALUES (?1)", [data]).map_err(problem)?;
+        Ok(self.db.last_insert_rowid())
+    }
+
+    pub fn delete_agent(&self, id: i64) -> Result<()> {
+        self.db.execute("DELETE FROM agents WHERE id = ?1", [id]).map_err(problem)?;
         Ok(())
     }
 
@@ -242,7 +279,7 @@ mod tests {
             let chat = store.new_chat("  What is the\ncapital of France?  ").unwrap();
             assert_eq!(chat.title, "What is the capital of France?");
             let turn = store.ask(chat.id, "What is the capital of France?").unwrap();
-            store.answer(turn, "hm", "Paris, la Ville Lumière.", &json!({"tokens": 5})).unwrap();
+            store.answer(turn, "hm", "Paris, la Ville Lumière.", &json!([{"tool": "x"}]), &json!({"tokens": 5})).unwrap();
             let other = store.new_chat("Recipes").unwrap();
             store.ask(other.id, "How do I bake bread?").unwrap();
         }
@@ -259,6 +296,7 @@ mod tests {
         let chat = store.chats("france").unwrap().remove(0);
         let turns = store.turns(chat.id).unwrap();
         assert_eq!((turns[0].thought.as_str(), &turns[0].done["tokens"]), ("hm", &json!(5)));
+        assert_eq!(turns[0].steps[0]["tool"], "x");
         store.rename_chat(chat.id, "Geography").unwrap();
         assert_eq!(titles("geog"), ["Geography"]);
         store.delete_chat(chat.id).unwrap();
@@ -277,6 +315,16 @@ mod tests {
         store.ask(chat.id, "Hi").unwrap();
         let turns = store.turns(chat.id).unwrap();
         assert_eq!((turns[0].question.as_str(), turns[0].answer.as_str(), turns[0].done.is_null()), ("Hi", "", true));
+    }
+
+    #[test]
+    fn agents_are_saved() {
+        let store = Store::in_memory().unwrap();
+        let id = store.save_agent(None, &json!({"goal": "a"})).unwrap();
+        assert_eq!(store.save_agent(Some(id), &json!({"goal": "b"})).unwrap(), id);
+        assert_eq!(store.agents().unwrap(), [Agent { id, data: json!({"goal": "b"}) }]);
+        store.delete_agent(id).unwrap();
+        assert!(store.agents().unwrap().is_empty());
     }
 
     #[test]

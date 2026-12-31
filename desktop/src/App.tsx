@@ -1,15 +1,19 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import Markdown, { type Components } from 'react-markdown'
-import type { Done, Host, Learned, Model } from './host.ts'
+import { AgentsPage } from './AgentsPage.tsx'
+import { Assistant } from './assistant.ts'
+import type { Done, Host, Learned, Model, Step } from './host.ts'
 import { MemoryPage } from './MemoryPage.tsx'
 import { Sidebar } from './Sidebar.tsx'
 import { Star, type Mood } from './Star.tsx'
+import { Steps } from './Steps.tsx'
 
 interface Turn {
   id: number
   question: string
   thought: string
   answer: string
+  steps: Step[]
   forgot: number
   done?: Done
   error?: string
@@ -34,12 +38,13 @@ function footnote({ done, answer, forgot, lost }: Turn): string {
 }
 
 export function App({ host }: { host: Host }) {
+  const [assistant] = useState(() => new Assistant(host))
   const [model, setModel] = useState<Model | null>(null)
   const [opening, setOpening] = useState(true)
   const [problem, setProblem] = useState('')
   const [chatId, setChatId] = useState<number | null>(null)
   const [version, setVersion] = useState(0)
-  const [page, setPage] = useState<'chat' | 'memory'>('chat')
+  const [page, setPage] = useState<'chat' | 'memory' | 'agents'>('chat')
   const [menu, setMenu] = useState(false)
   const [turns, setTurns] = useState<Turn[]>([])
   const [busy, setBusy] = useState(false)
@@ -71,6 +76,7 @@ export function App({ host }: { host: Host }) {
     if (started.current) return
     started.current = true
     void open(host.start)
+    assistant.agents.load().catch((error) => setNotice(text(error)))
   })
 
   useEffect(() => {
@@ -123,16 +129,17 @@ export function App({ host }: { host: Host }) {
     setDraft('')
     setBusy(true)
     follow.current = true
-    setTurns((all) => [...all, { id, question, thought: '', answer: '', forgot: 0, learned: [] }])
+    setTurns((all) => [...all, { id, question, thought: '', answer: '', forgot: 0, steps: [], learned: [] }])
     try {
-      const done = await host.send(chatId, question, thinkLonger && model.canThinkLonger, (reply) => {
-        if (reply.kind === 'thought') change((turn) => ({ thought: turn.thought + reply.text }))
-        else if (reply.kind === 'answer') change((turn) => ({ answer: turn.answer + reply.text }))
-        else if (reply.kind === 'forgot') change(() => ({ forgot: reply.messages }))
-        else if (reply.kind === 'learned') change((turn) => ({ learned: [...turn.learned, reply.learned] }))
-        else setChatId(reply.id)
+      const outcome = await assistant.ask({
+        chatId, question, model, thinkLonger: thinkLonger && model.canThinkLonger, recent: turns.at(-1)?.steps.map((step) => step.skill) ?? [],
+        onBegin: (begun) => { setChatId(begun.chat); change(() => ({ learned: begun.learned })) },
+        // What it wrote before using a tool was not the answer yet.
+        onRound: () => change((turn) => ({ answer: '', thought: turn.thought && `${turn.thought.trimEnd()}\n\n` })),
+        onEvent: ({ kind, text }) => change((turn) => ({ [kind]: turn[kind] + text })),
+        onSteps: (steps) => change(() => ({ steps })),
       })
-      change(() => ({ done }))
+      change(() => ({ answer: outcome.answer, forgot: outcome.forgot, done: outcome.done }))
     } catch (error) {
       change(() => ({ error: text(error) }))
     } finally {
@@ -157,10 +164,10 @@ export function App({ host }: { host: Host }) {
   }
 
   return (
-    <div className="app" data-menu={menu} onKeyDown={(event) => { if (event.key === 'Escape') { if (menu) setMenu(false); else if (busy) void host.stop() } }}>
+    <div className="app" data-menu={menu} onKeyDown={(event) => { if (event.key === 'Escape') { if (menu) setMenu(false); else if (busy) void assistant.stop() } }}>
       <Sidebar
         host={host} current={chatId} version={version} busy={busy} page={page}
-        onOpen={(id) => void openChat(id)} onNew={newChat} onMemory={() => { setPage('memory'); setMenu(false) }}
+        onOpen={(id) => void openChat(id)} onNew={newChat} agents={assistant.agents} onPage={(to) => { setPage(to); setMenu(false) }}
         onDeleted={(id) => { if (id === chatId) newChat() }} onProblem={(error) => setNotice(text(error))}
       />
       <div className="backdrop" onClick={() => setMenu(false)} />
@@ -183,7 +190,7 @@ export function App({ host }: { host: Host }) {
         onScroll={({ currentTarget: el }) => { follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60 }}
       >
         {notice && <p role="alert" className="problem notice">{notice} <button type="button" className="quiet" onClick={() => setNotice('')}>Close</button></p>}
-        {page === 'memory' ? <MemoryPage host={host} /> : turns.length === 0 ? (
+        {page === 'memory' ? <MemoryPage host={host} /> : page === 'agents' ? <AgentsPage agents={assistant.agents} ready={model !== null} onProblem={(error) => setNotice(text(error))} /> : turns.length === 0 ? (
           <div className="welcome">
             <Star mood={mood} size={112} />
             {opening && <p role="status">Opening the model. The first time can take a minute.</p>}
@@ -210,6 +217,7 @@ export function App({ host }: { host: Host }) {
                     </details>
                   )}
                   {busy && turn === last && !turn.answer && !turn.thought && <p className="waiting">Reading your message</p>}
+                  <Steps steps={turn.steps} />
                   <div className="answer"><Markdown components={components}>{turn.answer}</Markdown></div>
                   {turn.learned.map((learned) => (
                     <p key={learned.memory.id} className="learned">Saved to memory: "{learned.memory.text}" <button type="button" className="quiet" onClick={() => void undo(turn.id, learned)}>Undo</button></p>
@@ -243,7 +251,7 @@ export function App({ host }: { host: Host }) {
               onKeyDown={onKeyDown}
             />
             {busy
-              ? <button type="button" className="main-action" onClick={() => void host.stop()}>Stop</button>
+              ? <button type="button" className="main-action" onClick={() => void assistant.stop()}>Stop</button>
               : <button type="submit" className="main-action" disabled={!draft.trim() || opening}>Send</button>}
           </div>
           {model.canThinkLonger && (

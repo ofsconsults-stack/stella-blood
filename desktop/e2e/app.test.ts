@@ -123,6 +123,35 @@ test('a long reply arrives whole', async () => {
   expect(numbers.join()).toContain(run)
 })
 
+/** What the last reply used, such as "Used weather. city: Lagos. Lagos, Nigeria now: ..." */
+const used = async () => (await replies().last().getByRole('list', { name: 'What Stella used' }).locator('li').allTextContents()).join(' | ')
+
+test('the real model uses tools', async () => {
+  for (const [question, tool, expected] of [
+    ['What is 17.5% of 2340?', 'calculator', /409\.5/],
+    ['What is the weather in Lagos right now?', 'weather', /°|degrees/i],
+  ] as const) {
+    await page.getByRole('button', { name: 'New chat' }).click()
+    const answer = await ask(question)
+    const steps = await used()
+    notice('Tool', `${question} -> "${answer.slice(0, 250)}" Steps: ${steps.slice(0, 400) || 'none'}`)
+    expect.soft(steps).toContain(`Used ${tool}`)
+    expect.soft(answer).toMatch(expected)
+  }
+})
+
+test('the real model works as a background agent', async () => {
+  const chats = page.getByRole('navigation', { name: 'Chats' })
+  await chats.getByRole('button', { name: /^Agents/ }).click()
+  const goal = 'Find the weather in Accra and report it.'
+  await page.getByLabel('Goal for a new agent').fill(goal)
+  await page.getByRole('button', { name: 'Start agent' }).click()
+  const agent = page.getByRole('listitem', { name: goal })
+  await expect(agent.getByRole('status')).toHaveText(/Done|Failed/, { timeout: 180_000 })
+  notice('Agent', (await agent.innerText()).slice(0, 500))
+  await expect(agent.getByRole('status')).toHaveText('Done')
+})
+
 test('a model can be picked in the file window of Windows', async () => {
   const button = page.getByTitle('Open another model')
   const name = await button.innerText()

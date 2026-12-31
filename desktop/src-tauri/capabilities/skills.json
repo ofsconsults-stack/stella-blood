@@ -1,0 +1,45 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "skills",
+  "description": "The only internet addresses that skills can reach. Made by tools/skills.ts. Don't edit.",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    {
+      "identifier": "http:default",
+      "allow": [
+        {
+          "url": "https://api.coingecko.com/*"
+        },
+        {
+          "url": "https://api.developer.atomberg-iot.com/*"
+        },
+        {
+          "url": "https://api.dictionaryapi.dev/*"
+        },
+        {
+          "url": "https://api.open-meteo.com/*"
+        },
+        {
+          "url": "https://api.wheretheiss.at/*"
+        },
+        {
+          "url": "https://earthquake.usgs.gov/*"
+        },
+        {
+          "url": "https://en.wikipedia.org/*"
+        },
+        {
+          "url": "https://geocoding-api.open-meteo.com/*"
+        },
+        {
+          "url": "https://open.er-api.com/*"
+        },
+        {
+          "url": "https://services.nvd.nist.gov/*"
+        }
+      ]
+    }
+  ]
+}

@@ -24,3 +24,18 @@ Enabled skills that never load in the old app:
 
 Every ported skill needs a manifest, an entry in the generated index and a passing test. A skill that
 can't reach its service returns an error, never invented data.
+
+## Progress
+
+| Skill | Comes from | Changes |
+|---|---|---|
+| `weather` | `weather_live` | Open-Meteo also finds the places, so Nominatim is not needed |
+| `currency` | `currency_exchange` | exchangerate.host now needs a key. Uses open.er-api.com, which has the naira |
+| `crypto_price` | `crypto_live_price` | Also finds coins by symbol |
+| `earthquakes` | `earthquake_monitor` | |
+| `space_station` | `tracks_international_space_station` | |
+| `vulnerabilities` | `cve_lookup` | Lists the newest first |
+| `time` | `system_time` | |
+| `background_agent` | `stella_multi_agent` | |
+| `calculator`, `wikipedia`, `dictionary` | New | `wikipedia` also covers `country_info` |
+| `smart_home` | `smart_home_service` | Written, but not offered yet: the app has no local network, key store or storage for skills |

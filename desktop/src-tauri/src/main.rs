@@ -11,6 +11,7 @@ use tauri::Manager;
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let folder = app.path().resource_dir()?.join("engines");
@@ -33,7 +34,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             chat::start,
             chat::choose_model,
-            chat::send,
+            chat::begin,
+            chat::generate,
             chat::stop,
             library::chats,
             library::turns,
@@ -43,6 +45,10 @@ fn main() {
             library::add_memory,
             library::edit_memory,
             library::forget,
+            library::finish,
+            library::agents,
+            library::save_agent,
+            library::delete_agent,
         ])
         .run(tauri::generate_context!())
         .expect("Stella could not start");

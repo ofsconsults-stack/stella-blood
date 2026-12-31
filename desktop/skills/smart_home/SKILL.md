@@ -1,7 +1,9 @@
 ---
 name: smart_home
 description: Finds and controls lights, plugs, switches and fans at home. Use for requests such as "turn off the bedroom lights", "set the fan to 3" or "connect my Hue bridge".
-category: automation
+keywords: [lights, light, lamp, plug, fan, switch on, switch off, turn on, turn off, bulb, dim]
+hosts: [api.developer.atomberg-iot.com]
+needs: [lan, secrets, store]
 platforms: [desktop]
 version: 1.0.0
 operations:

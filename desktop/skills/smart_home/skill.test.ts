@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import type { SkillHost } from '../../../contracts/skill.ts'
 import { parseCommand } from './command.ts'
 import { kasaScramble, kasaUnscramble, type Device } from './drivers.ts'
-import { smartHome } from './skill.ts'
+import { skill as smartHome } from './skill.ts'
 
 const device = (name: string, room: string, type: Device['type'], brand = 'kasa'): Device =>
   ({ id: `${brand}:${name}`, brand, name, room, type, on: false, address: '10.0.0.1' })
@@ -59,6 +59,7 @@ function makeHost(routes: (url: string, init?: { method?: string; body?: string 
     secrets: { get: async (k) => secretsMap.get(k), set: async (k, v) => void secretsMap.set(k, v), delete: async (k) => void secretsMap.delete(k) },
     store: { get: async <T>(k: string) => structuredClone(store.get(k)) as T | undefined, set: async (k, v) => void store.set(k, v) },
     sleep: async () => {},
+    agents: { async start() {} },
   }
 }
 

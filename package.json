@@ -6,9 +6,11 @@
     "node": ">=24"
   },
   "scripts": {
-    "test": "node --test \"desktop/skills/**/*.test.ts\" \"trading/**/*.test.ts\"",
+    "test": "node --test \"desktop/skills/**/*.test.ts\" \"shared/**/*.test.ts\" \"trading/**/*.test.ts\"",
     "types": "tsc -p tsconfig.json",
-    "live": "node trading/live-check.ts"
+    "live": "node trading/live-check.ts",
+    "skills": "node tools/skills.ts",
+    "live:skills": "node tools/skills-live.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

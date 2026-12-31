@@ -30,7 +30,7 @@ export function MemoryPage({ host }: { host: Host }) {
   }
 
   return (
-    <div className="memory">
+    <div className="page">
       <h2>What Stella remembers</h2>
       <p>Stella uses this in every chat. It is stored only on this computer, without encryption, so keep passwords out of it.</p>
       <form onSubmit={add}>

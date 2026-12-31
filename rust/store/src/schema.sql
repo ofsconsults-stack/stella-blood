@@ -11,9 +11,17 @@ CREATE TABLE turns (
   question TEXT NOT NULL,
   thought TEXT NOT NULL DEFAULT '',
   answer TEXT NOT NULL DEFAULT '',
+  -- The tools that were used, as JSON.
+  steps TEXT NOT NULL DEFAULT '[]',
   done TEXT
 );
 CREATE INDEX turns_by_chat ON turns (chat);
+
+-- Work that Stella does in the background. The app decides what `data` holds.
+CREATE TABLE agents (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  data TEXT NOT NULL
+);
 
 -- A new fact about the same topic, such as "name", replaces the old one.
 CREATE TABLE memories (

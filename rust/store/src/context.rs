@@ -9,10 +9,6 @@ const PERSONA: &str = "You are Stella, a friendly personal assistant that runs o
 const ALWAYS_CHARS: usize = 900;
 const EXTRA: usize = 5;
 
-fn message(role: &str, content: String) -> Message {
-    Message { role: role.into(), content, reasoning_content: String::new() }
-}
-
 fn quote(memories: &[&Memory]) -> String {
     memories.iter().map(|memory| format!("\n- The user said: \"{}\"", memory.text)).collect()
 }
@@ -34,12 +30,12 @@ pub fn messages(store: &Store, chat: Option<i64>, question: &str) -> Result<Vec<
     if !always.is_empty() {
         system += &format!("\n\nWhat you remember about the user:{}", quote(&always));
     }
-    let mut all = vec![message("system", system)];
+    let mut all = vec![Message::new("system", system)];
     if let Some(chat) = chat {
         // Every question that is sent needs an answer, so failed ones are left out.
         for turn in store.turns(chat)?.into_iter().filter(|turn| !turn.answer.trim().is_empty()) {
-            all.push(message("user", turn.question));
-            all.push(message("assistant", turn.answer.trim().to_string()));
+            all.push(Message::new("user", turn.question));
+            all.push(Message::new("assistant", turn.answer.trim().to_string()));
         }
     }
     let mut picked: Vec<&Memory> = Vec::new();
@@ -54,7 +50,7 @@ pub fn messages(store: &Store, chat: Option<i64>, question: &str) -> Result<Vec<
     } else {
         format!("{question}\n\n(You also remember this about the user:{})", quote(&picked))
     };
-    all.push(message("user", question));
+    all.push(Message::new("user", question));
     Ok(all)
 }
 
@@ -69,7 +65,7 @@ mod tests {
         let chat = store.new_chat("a").unwrap().id;
         store.ask(chat, "lost").unwrap();
         let turn = store.ask(chat, "kept").unwrap();
-        store.answer(turn, "", " yes ", &1).unwrap();
+        store.answer(turn, "", " yes ", &serde_json::json!([]), &serde_json::json!({})).unwrap();
         let all = messages(&store, Some(chat), "next").unwrap();
         let shown: Vec<_> = all.iter().skip(1).map(|m| (m.role.as_str(), m.content.as_str())).collect();
         assert_eq!(shown, [("user", "kept"), ("assistant", "yes"), ("user", "next")]);

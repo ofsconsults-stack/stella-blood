@@ -1,24 +1,30 @@
+import type { AgentStore } from '../../shared/agent/agents.ts'
+import type { Done, Message, Reply, Step } from '../../shared/agent/work.ts'
+
+export type { Done, Step }
+
 /** What the window asks of the Rust side: see src-tauri/src/chat.rs. */
-export interface Model { name: string; context: number; canThinkLonger: boolean }
+export interface Model { name: string; context: number; canThinkLonger: boolean; canUseTools: boolean }
 export interface SavedChat { id: number; title: string; updated: number }
-export interface SavedTurn { id: number; question: string; thought: string; answer: string; done: Done | null }
+export interface SavedTurn { id: number; question: string; thought: string; answer: string; steps: Step[]; done: Done | null }
 export interface Memory { id: number; text: string }
 export interface Learned { memory: Memory; replaced: string | null }
-export type ReplyEvent =
-  | { kind: 'chat'; id: number; title: string }
-  | { kind: 'learned'; learned: Learned }
-  | { kind: 'thought'; text: string }
-  | { kind: 'answer'; text: string }
-  | { kind: 'forgot'; messages: number }
-export interface Done { tokens: number; seconds: number; stopped: boolean; cutShort: boolean }
+export interface Begun { chat: number; turn: number; learned: Learned[]; messages: Message[] }
+export interface ReplyEvent { kind: 'thought' | 'answer'; text: string }
 
-export interface Host {
+export interface Host extends AgentStore {
   /** Opens the last used model, if there is one. */
   start(): Promise<Model | null>
   /** Lets the user pick a file. Null if they changed their mind. */
   chooseModel(): Promise<Model | null>
-  /** Without a chat, the question starts a new one. */
-  send(chatId: number | null, question: string, thinkLonger: boolean, onEvent: (event: ReplyEvent) => void): Promise<Done>
+  /** Saves a question. Without a chat, it starts a new one. */
+  begin(chatId: number | null, question: string): Promise<Begun>
+  /** Writes one reply, which may call tools. */
+  generate(messages: Message[], tools: object[], thinkLonger: boolean, onEvent: (event: ReplyEvent) => void): Promise<Reply>
+  /** Saves the reply to a question. */
+  finish(turn: number, reply: { thought: string; answer: string; steps: Step[]; done: Done }): Promise<void>
+  /** Reaches only the addresses that skills have declared. */
+  fetch(url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }): Promise<Response>
   stop(): Promise<void>
   openLink(url: string): Promise<void>
   chats(search: string): Promise<SavedChat[]>
@@ -37,14 +43,22 @@ export async function getHost(): Promise<Host> {
   if (import.meta.env.DEV && !('__TAURI_INTERNALS__' in window)) return (await import('./pretend-host.ts')).pretendHost
   const { invoke, Channel } = await import('@tauri-apps/api/core')
   const { openUrl } = await import('@tauri-apps/plugin-opener')
+  const { fetch } = await import('@tauri-apps/plugin-http')
   return {
     start: () => invoke('start'),
     chooseModel: () => invoke('choose_model'),
-    send(chatId, question, thinkLonger, onEvent) {
+    begin: (chatId, question) => invoke('begin', { chatId, question }),
+    generate(messages, tools, thinkLonger, onEvent) {
       const events = new Channel<ReplyEvent>()
       events.onmessage = onEvent
-      return invoke('send', { chatId, question, thinkLonger, events })
+      return invoke('generate', { messages, tools, thinkLonger, events })
     },
+    finish: (turn, { thought, answer, steps, done }) => invoke('finish', { turn, thought, answer, steps, done }),
+    // A redirect could lead to an address that no skill declared.
+    fetch: (url, init) => fetch(url, { ...init, maxRedirections: 0, connectTimeout: 15_000, signal: AbortSignal.timeout(30_000) }),
+    agents: () => invoke('agents'),
+    saveAgent: (id, data) => invoke('save_agent', { id, data }),
+    deleteAgent: (id) => invoke('delete_agent', { id }),
     stop: () => invoke('stop'),
     openLink: (url) => openUrl(url),
     chats: (search) => invoke('chats', { search }),

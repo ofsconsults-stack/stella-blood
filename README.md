@@ -7,8 +7,9 @@ headless engine written in Blood, in one process, with no local servers.
 |---|---|---|
 | `core/` | Blood engine: models, token streaming, voice turns, device link rules, paper trading | Phase 0 |
 | `core/engine/` | C bridge to llama.cpp, C interface test, benchmark | Phase 0 |
-| `desktop/` | Tauri app: `src/` is the screen, `src-tauri/` the Rust host, `skills/` the desktop skills | Chat works in development |
-| `rust/` | Rust libraries that desktop and mobile share | Chat formatting |
+| `desktop/` | Tauri app: `src/` is the screen, `src-tauri/` the Rust host, `skills/` the desktop skills | Chats, memory, skills and background agents |
+| `shared/agent/` | The agent loop, for desktop and mobile | Used by the desktop app |
+| `rust/` | Rust libraries that desktop and mobile share | Chat formats, saved chats and memory |
 | `trading/` | Price feeds for the trading lab | Stage 1 |
 | `stella-mobile/` | React Native app and its own mobile skills | Not started |
 | `contracts/` | Shared types. Later the database schema | Started |
@@ -72,5 +73,11 @@ npm ci
 npm run dev -w desktop   # in a browser, with a pretend model
 npm run e2e -w desktop
 ```
+
+### Add a skill
+
+1. Make `desktop/skills/<name>/` with a `SKILL.md` and a `skill.ts`. Copy a small one, such as `space_station`.
+2. In `SKILL.md`, list the `keywords` that call for it and every internet address (`hosts`) it needs. The app blocks all others.
+3. Run `npm run skills`, add a test to `skills.test.ts`, and run `npm test`. `npm run live:skills` asks the real services.
 
 The app itself needs Rust and the engine libraries. `.github/workflows/desktop.yml` builds and tests it on Windows.

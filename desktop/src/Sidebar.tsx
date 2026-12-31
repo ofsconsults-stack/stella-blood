@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import type { Agents } from '../../shared/agent/agents.ts'
 import type { Host, SavedChat } from './host.ts'
 
 const DAY = 86_400_000
@@ -17,15 +18,17 @@ interface Props {
   /** Changes whenever the saved chats may have changed. */
   version: number
   busy: boolean
-  page: 'chat' | 'memory'
+  page: 'chat' | 'memory' | 'agents'
+  agents: Agents
   onOpen(id: number): void
   onNew(): void
-  onMemory(): void
+  onPage(page: 'memory' | 'agents'): void
   onDeleted(id: number): void
   onProblem(error: unknown): void
 }
 
-export function Sidebar({ host, current, version, busy, page, onOpen, onNew, onMemory, onDeleted, onProblem }: Props) {
+export function Sidebar({ host, current, version, busy, page, agents, onOpen, onNew, onPage, onDeleted, onProblem }: Props) {
+  const active = useSyncExternalStore(agents.subscribe, agents.list).filter((agent) => agent.status === 'waiting' || agent.status === 'working').length
   const [search, setSearch] = useState('')
   const [chats, setChats] = useState<SavedChat[]>([])
   const [own, setOwn] = useState(0)
@@ -56,7 +59,8 @@ export function Sidebar({ host, current, version, busy, page, onOpen, onNew, onM
   return (
     <nav className="sidebar" aria-label="Chats">
       <button type="button" className="row strong" disabled={busy} onClick={onNew}>New chat</button>
-      <button type="button" className="row strong" aria-current={page === 'memory' || undefined} onClick={onMemory}>Memory</button>
+      <button type="button" className="row strong" aria-current={page === 'memory' || undefined} onClick={() => onPage('memory')}>Memory</button>
+      <button type="button" className="row strong" aria-current={page === 'agents' || undefined} onClick={() => onPage('agents')}>Agents{active > 0 && ` (${active} active)`}</button>
       <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search chats" aria-label="Search chats" />
       <div className="chats">
         {chats.map((chat) => {

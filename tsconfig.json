@@ -12,5 +12,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["contracts", "desktop/skills", "trading"]
+  "include": ["contracts", "desktop/skills", "shared", "tools", "trading"]
 }

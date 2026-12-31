@@ -1,8 +1,9 @@
 //! The commands that the window can call.
 
 use crate::engine::{Canceller, GenParams, GenStats, Model, STOP_CANCELLED, STOP_CONTEXT_FULL, STOP_ERROR};
-use chat_format::{self as prompt, Message, Part, Splitter};
+use chat_format::{self as prompt, Call, Message, Part, Splitter};
 use serde::Serialize;
+use serde_json::Value;
 use stella_store::{Learned, Store};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -37,24 +38,31 @@ pub struct ModelView {
     name: String,
     context: u32,
     can_think_longer: bool,
+    can_use_tools: bool,
 }
 
 #[derive(Serialize, Clone)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Event {
-    /// The chat that this reply is saved in.
-    Chat { id: i64, title: String },
-    Learned { learned: Learned },
     Thought { text: String },
     Answer { text: String },
-    /// The oldest messages no longer fit.
-    Forgot { messages: usize },
 }
 
-/// A finished reply, as it is saved.
-struct Reply {
+#[derive(Serialize)]
+pub struct Begun {
+    chat: i64,
+    turn: i64,
+    learned: Vec<Learned>,
+    messages: Vec<Message>,
+}
+
+#[derive(Serialize)]
+pub struct Reply {
     thought: String,
     answer: String,
+    calls: Vec<Call>,
+    /// How many of the oldest messages no longer fitted.
+    forgot: usize,
     done: Done,
 }
 
@@ -72,31 +80,22 @@ impl Inner {
         self.store.as_ref().map(lock).map_err(Clone::clone)
     }
 
-    fn send(&self, chat: Option<i64>, question: &str, think_longer: bool, events: &Channel<Event>) -> Result<Done, String> {
+    /// Saves a question and returns what the model should read.
+    fn begin(&self, chat: Option<i64>, question: &str) -> Result<Begun, String> {
         if lock(&self.canceller).is_none() {
             return Err("Open a model first.".into());
         }
-        let (messages, turn) = {
-            let store = self.store()?;
-            for fact in stella_store::learn(question) {
-                if let Some(learned) = store.remember(&fact)? {
-                    let _ = events.send(Event::Learned { learned });
-                }
-            }
-            let messages = stella_store::messages(&store, chat, question)?;
-            let chat = match chat {
-                Some(id) => id,
-                None => {
-                    let new = store.new_chat(question)?;
-                    let _ = events.send(Event::Chat { id: new.id, title: new.title });
-                    new.id
-                }
-            };
-            (messages, store.ask(chat, question)?)
+        let store = self.store()?;
+        let mut learned = Vec::new();
+        for fact in stella_store::learn(question) {
+            learned.extend(store.remember(&fact)?);
+        }
+        let messages = stella_store::messages(&store, chat, question)?;
+        let chat = match chat {
+            Some(id) => id,
+            None => store.new_chat(question)?.id,
         };
-        let reply = self.reply(messages, think_longer, events)?;
-        self.store()?.answer(turn, reply.thought.trim(), reply.answer.trim(), &reply.done)?;
-        Ok(reply.done)
+        Ok(Begun { chat, turn: store.ask(chat, question)?, learned, messages })
     }
 
     fn open(&self, path: &Path) -> Result<ModelView, String> {
@@ -109,13 +108,14 @@ impl Inner {
             name: path.file_stem().unwrap_or_default().to_string_lossy().into_owned(),
             context: model.ctx,
             can_think_longer: prompt::supports_effort(&model.template),
+            can_use_tools: prompt::supports_tools(&model.template),
         };
         *lock(&self.canceller) = Some(model.canceller());
         *slot = Some(model);
         Ok(view)
     }
 
-    fn reply(&self, mut messages: Vec<Message>, think_longer: bool, events: &Channel<Event>) -> Result<Reply, String> {
+    fn reply(&self, mut messages: Vec<Message>, tools: &[Value], think_longer: bool, events: &Channel<Event>) -> Result<Reply, String> {
         let mut slot = lock(&self.model);
         let model = slot.as_mut().ok_or("Open a model first.")?;
         self.stop.store(false, Ordering::SeqCst);
@@ -123,14 +123,19 @@ impl Inner {
         let params = GenParams { max_tokens: MAX_REPLY, seed, temperature: 0.7, top_p: 0.95, top_k: 40 };
         let mut forgotten = 0;
         loop {
-            let text = prompt::render(&model.template, &model.bos, &messages, think_longer)?;
+            let text = prompt::render(&model.template, &model.bos, &messages, tools, think_longer)?;
             let mut splitter = Splitter::new(&text);
-            let (mut thought, mut answer) = (String::new(), String::new());
+            let (mut thought, mut answer, mut calls) = (String::new(), String::new(), String::new());
             let mut show = |part, text: &str| {
-                let saved = if part == Part::Thought { &mut thought } else { &mut answer };
+                let (saved, event) = match part {
+                    Part::Thought => (&mut thought, Event::Thought { text: text.to_string() }),
+                    Part::Answer => (&mut answer, Event::Answer { text: text.to_string() }),
+                    Part::Calls => {
+                        calls.push_str(text);
+                        return;
+                    }
+                };
                 saved.push_str(text);
-                let text = text.to_string();
-                let event = if part == Part::Thought { Event::Thought { text } } else { Event::Answer { text } };
                 if events.send(event).is_err() {
                     // The window is gone, so there is nobody left to write for.
                     self.stop.store(true, Ordering::SeqCst);
@@ -145,25 +150,18 @@ impl Inner {
             splitter.finish(&mut show);
 
             if stats.stop == STOP_CONTEXT_FULL && stats.prompt_tokens == 0 {
-                // Forget the oldest message after the system message, but never the newest one.
-                let oldest = messages.iter().position(|m| m.role != "system").unwrap_or(0);
-                if oldest + 1 >= messages.len() {
-                    return Err("This message is too long for the model.".into());
-                }
-                messages.remove(oldest);
-                forgotten += 1;
-                // Chats start with the user, and some templates insist on it.
-                while oldest + 1 < messages.len() && messages[oldest].role == "assistant" {
-                    messages.remove(oldest);
-                    forgotten += 1;
-                }
+                // Forget the oldest question and its answer, but never the newest question or what
+                // follows it. Chats start with the user, and some templates insist on it.
+                let mut questions = messages.iter().enumerate().filter(|(_, m)| m.role == "user").map(|(i, _)| i);
+                let (Some(oldest), Some(second)) = (questions.next(), questions.next()) else {
+                    return Err("This is too long for the model.".into());
+                };
+                messages.drain(oldest..second);
+                forgotten += second - oldest;
                 continue;
             }
-            if forgotten > 0 {
-                let _ = events.send(Event::Forgot { messages: forgotten });
-            }
             let done = done(stats, first.map_or(0.0, |start| start.elapsed().as_secs_f64()))?;
-            return Ok(Reply { thought, answer, done });
+            return Ok(Reply { thought, answer, calls: prompt::parse_calls(&calls), forgot: forgotten, done });
         }
     }
 }
@@ -190,7 +188,7 @@ impl Chat {
     pub fn check(&self, model: &Path) -> Result<String, String> {
         let view = self.0.open(model)?;
         let messages = stella_store::messages(&Store::in_memory()?, None, "What is the capital of France?")?;
-        let reply = self.0.reply(messages, false, &Channel::new(|_| Ok(())))?;
+        let reply = self.0.reply(messages, &[], false, &Channel::new(|_| Ok(())))?;
         Ok(format!("{} answered: {}", view.name, reply.answer.trim()))
     }
 
@@ -241,14 +239,20 @@ pub async fn choose_model(app: AppHandle, chat: State<'_, Chat>) -> Result<Optio
 }
 
 #[tauri::command]
-pub async fn send(
-    chat_id: Option<i64>,
-    question: String,
+pub async fn begin(chat_id: Option<i64>, question: String, chat: State<'_, Chat>) -> Result<Begun, String> {
+    chat.run(move |inner| inner.begin(chat_id, &question)).await
+}
+
+/// Writes one reply. If it calls tools, the window runs them and asks again with their results.
+#[tauri::command]
+pub async fn generate(
+    messages: Vec<Message>,
+    tools: Vec<Value>,
     think_longer: bool,
     events: Channel<Event>,
     chat: State<'_, Chat>,
-) -> Result<Done, String> {
-    chat.run(move |inner| inner.send(chat_id, &question, think_longer, &events)).await
+) -> Result<Reply, String> {
+    chat.run(move |inner| inner.reply(messages, &tools, think_longer, &events)).await
 }
 
 #[tauri::command]
