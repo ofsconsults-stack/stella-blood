@@ -140,6 +140,77 @@ pub fn turns(folder: &Path) -> Result<stella_voice::Turn, String> {
     Ok(Box::new(move |event, value, ms| unsafe { step(&mut turn, event, value, ms) }))
 }
 
+#[repr(C)]
+pub struct Device {
+    pub id: u64,
+    pub free_bytes: u64,
+    pub abilities: u64,
+    pub tokens_per_second: u32,
+    pub battery_percent: u32,
+    pub flags: u32,
+    pub running_tasks: u32,
+}
+
+#[repr(C)]
+#[derive(Default)]
+pub struct Task {
+    pub need_bytes: u64,
+    pub abilities: u64,
+    pub transfer_bytes: u64,
+    pub heavy: u32,
+    pub reserved: u32,
+}
+
+#[repr(C)]
+pub struct Claim {
+    pub device: u64,
+    pub until_ms: u64,
+    pub attempt: u32,
+    pub state: u32,
+}
+
+/// The rules of `core/link.blood`.
+#[derive(Clone, Copy)]
+pub struct LinkRules {
+    may_share: unsafe extern "C" fn(u32, u32, u32) -> u32,
+    pick: unsafe extern "C" fn(*const Device, usize, *const Task, u64) -> u64,
+    claim: unsafe extern "C" fn(*mut Claim, u64, u64, u64) -> u32,
+    finish: unsafe extern "C" fn(*mut Claim, u64, u32) -> u32,
+}
+
+pub fn link_rules(folder: &Path) -> Result<LinkRules, String> {
+    static RULES: std::sync::OnceLock<LinkRules> = std::sync::OnceLock::new();
+    if let Some(rules) = RULES.get() {
+        return Ok(*rules);
+    }
+    let core = load(folder, "stella_core")?;
+    let rules = LinkRules {
+        may_share: function(core, "stella_link_may_share")?,
+        pick: function(core, "stella_link_pick_device")?,
+        claim: function(core, "stella_link_claim")?,
+        finish: function(core, "stella_link_finish")?,
+    };
+    Ok(*RULES.get_or_init(|| rules))
+}
+
+// SAFETY of all four: the pointers are valid during the call, and the types have the layouts of stella_core.h.
+impl LinkRules {
+    pub fn may_share(&self, kind: u32, mine: u32, theirs: u32) -> bool {
+        unsafe { (self.may_share)(kind, mine, theirs) == 1 }
+    }
+    /// The position of the best device. The first one is this device.
+    pub fn pick(&self, devices: &[Device], task: &Task) -> Option<usize> {
+        let best = unsafe { (self.pick)(devices.as_ptr(), devices.len(), task, 0) } as usize;
+        (best < devices.len()).then_some(best)
+    }
+    pub fn claim(&self, claim: &mut Claim, device: u64, now_ms: u64, for_ms: u64) -> bool {
+        unsafe { (self.claim)(claim, device, now_ms, for_ms) == 1 }
+    }
+    pub fn finish(&self, claim: &mut Claim, device: u64, attempt: u32) -> bool {
+        unsafe { (self.finish)(claim, device, attempt) == 1 }
+    }
+}
+
 impl Core {
     fn load(folder: &Path) -> Result<Core, String> {
         let library = load(folder, "stella_core")?;

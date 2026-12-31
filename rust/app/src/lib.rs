@@ -5,6 +5,7 @@
 mod chat;
 mod cloud;
 mod engine;
+mod link;
 
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use chat::{Chat, lock};
@@ -50,6 +51,7 @@ struct Inner {
     downloads: Mutex<HashMap<String, Arc<AtomicBool>>>,
     places: Places,
     voice: Voice,
+    link: link::Link,
 }
 
 #[derive(Clone)]
@@ -113,6 +115,28 @@ pub enum Command {
     /// Says a sentence in English. An event comes when the next one may follow, and the result when it was heard.
     Say { text: String },
     Hush,
+    /// The device link: who is linked and what they share.
+    Link,
+    /// Links devices until `LinkOff`. The events tell what other devices send.
+    LinkOn { name: String },
+    LinkOff,
+    /// Shows a code for a new device, or takes it away.
+    LinkCode { on: bool },
+    /// Links with the device that shows this code.
+    LinkJoin { code: String, address: Option<String> },
+    LinkShare { id: String, share: u32 },
+    Unlink { id: String },
+    /// Visits all linked devices now.
+    LinkSync,
+    /// What this device can do for others.
+    LinkAble { able: link::Able },
+    LinkText { id: String, text: String },
+    /// Sends a file of Stella's own folder.
+    LinkFile { id: String, path: String },
+    /// Gives a task to a device. See `App::link_task`.
+    LinkTask { task: String, goal: String, role: Option<String>, device: Option<String>, held: Option<link::Held> },
+    LinkFinish { held: link::Held, id: String, attempt: u32 },
+    LinkResult { id: String, task: String, attempt: u32, ok: bool, text: String },
 }
 
 #[derive(Serialize)]
@@ -262,8 +286,9 @@ impl Inner {
             Agents => to_json(self.store()?.agents()?),
             SaveAgent { id, data } => to_json(self.store()?.save_agent(id, &data)?),
             DeleteAgent { id } => to_json(self.store()?.delete_agent(id)?),
+            Setting { scope, .. } if scope == link::SCOPE => Err("The keys of the device link stay in here.".into()),
             Setting { scope, key } => to_json(self.store()?.setting(&scope, &key)?),
-            SetSetting { scope, .. } if scope == SERVERS || scope == OUTSIDE => Err("Servers and models have their own pages.".into()),
+            SetSetting { scope, .. } if [SERVERS, OUTSIDE, link::SCOPE].contains(&scope.as_str()) => Err("Servers, models and devices have their own pages.".into()),
             SetSetting { scope, key, value } => to_json(self.store()?.set_setting(&scope, &key, value.as_ref())?),
             Files => to_json(self.folder()?.list()?),
             ReadFile { path } => Ok(BASE64.encode(self.folder()?.read(&path)?).into()),
@@ -300,7 +325,7 @@ impl Inner {
             Speaking { starts } => to_json(self.voice.speaking(starts)),
             Say { text } => to_json(self.voice.say(&text, || drop(show(json!({"kind": "ready"}))))?),
             Hush => to_json(self.voice.hush()),
-            Download { .. } | DownloadVoice { .. } | LanTcp { .. } | LanBroadcast { .. } | ReadPage { .. } => unreachable!("`call` does these"),
+            _ => unreachable!("`call` does the others"),
         }
     }
 }
@@ -313,7 +338,7 @@ impl App {
             .and_then(|()| Store::open(&places.data.join("stella.db")))
             .map(Mutex::new);
         let voice = Voice::new(places.data.join("voice"));
-        App(Arc::new(Inner { chat: Chat::new(places.engines.clone()), store, servers: Mutex::default(), downloads: Mutex::default(), places, voice }))
+        App(Arc::new(Inner { chat: Chat::new(places.engines.clone()), store, servers: Mutex::default(), downloads: Mutex::default(), places, voice, link: link::Link::default() }))
     }
 
     /// Sound from the microphone of a phone, while a `Listen` runs. 16,000 samples per second.
@@ -377,6 +402,20 @@ impl App {
                 lock(&self.0.downloads).remove(VOICE);
                 whole.map(Value::Bool)
             }
+            Command::Link => self.link_state(),
+            Command::LinkOn { name } => to_json(self.link_on(&name, stella_link::PORT, show).await?),
+            Command::LinkOff => to_json(self.link_off()),
+            Command::LinkCode { on } => self.link_code(on),
+            Command::LinkJoin { code, address } => self.link_join(&code, address.as_deref()).await,
+            Command::LinkShare { id, share } => to_json(self.link_share(&id, share)?),
+            Command::Unlink { id } => to_json(self.unlink(&id).await?),
+            Command::LinkSync => to_json(self.link_round(true).await),
+            Command::LinkAble { able } => to_json(self.link_able(able)),
+            Command::LinkText { id, text } => to_json(self.link_text(&id, text).await?),
+            Command::LinkFile { id, path } => to_json(self.link_file(&id, path).await?),
+            Command::LinkTask { task, goal, role, device, held } => self.link_task(task, goal, role, device, held.unwrap_or_default()).await,
+            Command::LinkFinish { held, id, attempt } => to_json(self.link_finish(held, &id, attempt)?),
+            Command::LinkResult { id, task, attempt, ok, text } => to_json(self.link_result(&id, task, attempt, ok, text).await?),
             command => self.blocking(move |inner| inner.run(command, &show)).await,
         }
     }

@@ -2,12 +2,14 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 import { Assistant } from '../../shared/assistant.ts'
 import { Chat, textOf } from '../../shared/chat.ts'
 import { providerName } from '../../shared/models/models.ts'
+import { Link } from '../../shared/link/link.ts'
 import { Voice } from '../../shared/voice/voice.ts'
 import { skills } from '../../skills/index.desktop.ts'
 import type { Host } from './host.ts'
 import { saveLook, savedLook } from './look.ts'
 import { AgentsPage } from './pages/Agents.tsx'
 import { Turns } from './pages/Chat.tsx'
+import { DevicesPage } from './pages/Devices.tsx'
 import { HubPage } from './pages/Hub.tsx'
 import { MemoryPage } from './pages/Memory.tsx'
 import { ModelsPage } from './pages/Models.tsx'
@@ -26,6 +28,8 @@ export function App({ host }: { host: Host }) {
   const [assistant] = useState(() => new Assistant(host, skills))
   const [chat] = useState(() => new Chat(assistant, host))
   const [voice] = useState(() => new Voice(assistant, chat, host))
+  const [link] = useState(() => new Link(assistant, chat, host))
+  const { memories } = useSyncExternalStore(link.subscribe, link.state)
   const { phase, problem: voiceProblem } = useSyncExternalStore(voice.subscribe, voice.state)
   const [settingUp, setSettingUp] = useState(false)
   const { id: chatId, turns, busy, version } = useSyncExternalStore(chat.subscribe, chat.state)
@@ -49,7 +53,7 @@ export function App({ host }: { host: Host }) {
     // Strict mode runs effects twice in development.
     if (started.current) return
     started.current = true
-    assistant.load().catch(onProblem)
+    assistant.load().catch(onProblem).then(() => link.load()).catch(onProblem)
     voice.load().catch(onProblem)
   })
 
@@ -138,8 +142,9 @@ export function App({ host }: { host: Host }) {
         {page === 'models' ? <ModelsPage {...{ assistant, host, onProblem }} />
           : page === 'skills' ? <SkillsPage {...{ assistant, host, onProblem }} />
           : page === 'hub' ? <HubPage hub={assistant.hub} onProblem={onProblem} />
-          : page === 'agents' ? <AgentsPage {...{ assistant, onProblem }} ready={usable} />
-          : page === 'memory' ? <MemoryPage host={host} />
+          : page === 'agents' ? <AgentsPage {...{ assistant, link, onProblem }} ready={usable} />
+          : page === 'memory' ? <MemoryPage key={memories} host={host} />
+          : page === 'devices' ? <DevicesPage {...{ link, host }} />
           : page === 'settings' ? <SettingsPage {...{ assistant, host, look, voice, onProblem }} onLook={(changed) => { setLook(changed); saveLook(changed) }} />
           : turns.length === 0 ? <Welcome {...{ models, host, mood, onProblem }} onModels={() => go('models')} onSuggest={(words) => { setDraft(words); input.current?.focus() }} />
           : <Turns {...{ turns, busy, scroller, follow }} onLink={(url) => void host.openLink(url)} onUndo={(turn, learned) => { chat.undo(turn, learned).catch(onProblem) }} />}

@@ -122,15 +122,6 @@ pub fn generate(
 @export("stella_turn_step")
 pub fn export_turn(mut t: Turn, event: u32, value: f32, ms: u32) -> u32 { turn_step(mut t, event, value, ms) }
 
-@export("stella_link_next_stamp")
-pub fn export_next_stamp(last: u64, now_ms: u64) -> u64 { next_stamp(last, now_ms) }
-
-@export("stella_link_stamp_ok")
-pub fn export_stamp_ok(stamp: u64, now_ms: u64) -> u32 { if stamp_ok(stamp, now_ms) { 1 } else { 0 } }
-
-@export("stella_link_wins")
-pub fn export_wins(theirs: Version, mine: Version) -> u32 { if wins(theirs, mine) { 1 } else { 0 } }
-
 @export("stella_link_may_share")
 pub fn export_may_share(kind: u32, mine: u32, theirs: u32) -> u32 { if may_share(kind, mine, theirs) { 1 } else { 0 } }
 

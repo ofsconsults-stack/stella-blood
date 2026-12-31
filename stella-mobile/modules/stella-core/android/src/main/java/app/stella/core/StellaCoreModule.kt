@@ -1,5 +1,7 @@
 package app.stella.core
 
+import android.content.Context
+import android.os.BatteryManager
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -28,6 +30,11 @@ class StellaCoreModule : Module() {
     }
 
     Function("send") { letter: String -> Native.send(letter.toByteArray()) }
+
+    Function("battery") {
+      val battery = (appContext.reactContext ?: throw Exceptions.ReactContextLost()).getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+      listOf(battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY), battery.isCharging)
+    }
 
     /** The app has asked for the permission before. */
     AsyncFunction("microphone") { on: Boolean -> if (on) Microphone.start() else Microphone.stop() }

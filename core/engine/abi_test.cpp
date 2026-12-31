@@ -84,8 +84,6 @@ int main(int argc, char **argv) {
     const stella_device devices[] = {{1, uint64_t(4) << 30, 1, 8, 40, 2, 0}, {2, uint64_t(4) << 30, 1, 20, 100, 3, 0}};
     const stella_task task = {uint64_t(1) << 30, 1, 1000, 1, 0};
     if (core.lib.get<stella_link_pick_device_fn>("stella_link_pick_device")(devices, 2, &task, 0) != 1) die("device choice");
-    const stella_version old_copy = {5, 9}, new_copy = {6, 1};
-    if (core.lib.get<stella_link_wins_fn>("stella_link_wins")(&new_copy, &old_copy) != 1) die("record versions");
     stella_claim claim = {0, 0, 0, 0};
     if (core.lib.get<stella_link_claim_fn>("stella_link_claim")(&claim, 7, 1000, 500) != 1 || claim.device != 7 ||
         claim.until_ms != 1500 || claim.attempt != 1 || claim.state != 1)

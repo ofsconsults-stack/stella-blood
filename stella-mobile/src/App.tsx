@@ -3,6 +3,7 @@ import { BackHandler, KeyboardAvoidingView, Pressable, useWindowDimensions, View
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Assistant } from '../../shared/assistant.ts'
 import { Chat, textOf } from '../../shared/chat.ts'
+import { Link } from '../../shared/link/link.ts'
 import { Voice } from '../../shared/voice/voice.ts'
 import type { IconName } from '../../shared/design/icons.ts'
 import type { AppHost } from '../../shared/host.ts'
@@ -15,19 +16,21 @@ import { Callout, Icon, IconButton, Page, Sheet, styles, Words } from './parts/u
 import { AgentsScreen } from './screens/Agents.tsx'
 import { ChatScreen } from './screens/Chat.tsx'
 import { Chats } from './screens/Chats.tsx'
+import { DevicesScreen } from './screens/Devices.tsx'
 import { HubScreen } from './screens/Hub.tsx'
 import { MemoryScreen } from './screens/Memory.tsx'
 import { ModelsScreen } from './screens/Models.tsx'
 import { SettingsScreen } from './screens/Settings.tsx'
 import { SkillsScreen } from './screens/Skills.tsx'
 
-type Screen = 'chat' | 'agents' | 'skills' | 'models' | 'more' | 'hub' | 'memory' | 'settings'
+type Screen = 'chat' | 'agents' | 'skills' | 'models' | 'more' | 'hub' | 'memory' | 'devices' | 'settings'
 const TABS: { screen: Screen; name: string; icon: IconName }[] = [
   { screen: 'chat', name: 'Chat', icon: 'chat' }, { screen: 'agents', name: 'Agents', icon: 'agents' }, { screen: 'skills', name: 'Skills', icon: 'skills' },
   { screen: 'models', name: 'Models', icon: 'models' }, { screen: 'more', name: 'More', icon: 'more' },
 ]
 const MORE: { screen: Screen; name: string; icon: IconName; about: string }[] = [
   { screen: 'hub', name: 'Hub', icon: 'hub', about: 'Servers and plugins' }, { screen: 'memory', name: 'Memory', icon: 'memory', about: 'What Stella knows about you' },
+  { screen: 'devices', name: 'Devices', icon: 'devices', about: 'Your other phones and computers' },
   { screen: 'settings', name: 'Settings', icon: 'settings', about: 'Colors, text size and storage' },
 ]
 const tabOf = (screen: Screen): Screen => (MORE.some((entry) => entry.screen === screen) ? 'more' : screen)
@@ -36,6 +39,8 @@ export function App({ host }: { host: AppHost }) {
   const [assistant] = useState(() => new Assistant(host, skills))
   const [chat] = useState(() => new Chat(assistant, host))
   const [voice] = useState(() => new Voice(assistant, chat, host))
+  const [link] = useState(() => new Link(assistant, chat, host))
+  const { memories } = useSyncExternalStore(link.subscribe, link.state)
   const { models, agents } = assistant
   const { busy } = useSyncExternalStore(chat.subscribe, chat.state)
   const { opening, problem, ready } = useSyncExternalStore(models.subscribe, models.state)
@@ -51,7 +56,7 @@ export function App({ host }: { host: AppHost }) {
   const rail = width >= 720
   const wide = width >= 1000
 
-  useEffect(() => { assistant.load().catch(onProblem); voice.load().catch(onProblem) }, [assistant, voice])
+  useEffect(() => { assistant.load().catch(onProblem).then(() => link.load()).catch(onProblem); voice.load().catch(onProblem) }, [assistant, voice, link])
   // Agents that repeat, and skills that work in the background. They only run while Stella is open.
   useEffect(() => {
     const timer = setInterval(() => { assistant.tick().catch(onProblem) }, 30_000)
@@ -102,9 +107,10 @@ export function App({ host }: { host: AppHost }) {
           <View style={screen === 'chat' ? styles.grow : { display: 'none' }}><ChatScreen {...{ assistant, chat, host, voice, onProblem }} onModels={() => setScreen('models')} /></View>
           {screen === 'models' && <ModelsScreen {...{ models, host, onProblem }} />}
           {screen === 'skills' && <SkillsScreen {...{ assistant, host, onProblem }} />}
-          {screen === 'agents' && <AgentsScreen {...{ assistant, onProblem }} ready={usable} />}
+          {screen === 'agents' && <AgentsScreen {...{ assistant, link, onProblem }} ready={usable} />}
           {screen === 'hub' && <HubScreen hub={assistant.hub} onBack={back} onProblem={onProblem} />}
-          {screen === 'memory' && <MemoryScreen host={host} onBack={back} />}
+          {screen === 'memory' && <MemoryScreen key={memories} host={host} onBack={back} />}
+          {screen === 'devices' && <DevicesScreen {...{ link, host }} onBack={back} />}
           {screen === 'settings' && <SettingsScreen {...{ assistant, voice, onProblem }} onBack={back} />}
           {screen === 'more' && (
             <Page title="More" about="Everything else in Stella.">

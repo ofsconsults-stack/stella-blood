@@ -219,6 +219,40 @@ test('colors and text size are kept', async ({ page }) => {
   await expect(page.getByRole('radio', { name: 'Dark' })).toBeChecked()
 })
 
+test('a device is linked with a code, and what it sends is shown', async ({ page }) => {
+  await page.goto('/?visitor')
+  await page.getByRole('tab', { name: 'More' }).click()
+  await page.getByRole('button', { name: 'Devices' }).click()
+  await page.getByRole('switch', { name: 'Device link' }).click()
+  await page.getByRole('button', { name: 'Show code' }).click()
+  await expect(page.getByText('K7M2P-9XWQ4')).toBeVisible()
+  await expect(page.getByText('Phone is linked.').or(page.getByText('Phone sent a text.'))).toBeVisible()
+  await expect(page.getByText('https://example.com/recipe')).toBeVisible()
+  const phone = page.getByRole('listitem', { name: 'Phone' })
+  await expect(phone).toContainText('Connected')
+
+  await page.getByLabel('Code', { exact: true }).fill('AAAAA-AAAAA')
+  await page.getByRole('button', { name: 'Link device' }).click()
+  await expect(page.getByRole('alert')).toContainText('The code is wrong or too old.')
+  await page.getByLabel('Code', { exact: true }).fill('k7m2p 9xwq4')
+  await page.getByRole('button', { name: 'Link device' }).click()
+  await expect(page.getByRole('listitem', { name: 'Desktop' })).toBeVisible()
+
+  await phone.getByRole('switch', { name: 'Share with Phone: Files and texts' }).click()
+  await expect(phone.getByRole('button', { name: 'Send to Phone' })).toBeDisabled()
+  await phone.getByRole('button', { name: 'Unlink Phone' }).click()
+  await phone.getByRole('button', { name: 'Unlink now' }).click()
+  await expect(phone).toHaveCount(0)
+
+  await page.getByRole('tab', { name: 'Agents' }).click()
+  await page.getByLabel('Goal for a new agent').fill('Count the stars')
+  await page.getByRole('button', { name: /, once$/ }).click()
+  await page.getByRole('radio', { name: 'Desktop' }).click()
+  await page.getByRole('button', { name: 'Start agent' }).click()
+  const agent = page.getByRole('listitem', { name: 'Count the stars' })
+  await expect(agent).toContainText('Desktop did: Count the stars')
+})
+
 test('a voice chat starts after its download, and can be stopped', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: 'Talk with Stella' }).click()
@@ -291,7 +325,11 @@ for (const [size, [width, height]] of Object.entries(SIZES)) {
       await tab(page, 'Models')
       await page.getByRole('radio', { name: 'Cloud' }).click()
       await check('cloud')
-      for (const name of ['Hub', 'Memory', 'Settings']) { await more(page, name); await check(name.toLowerCase()) }
+      for (const name of ['Hub', 'Memory', 'Devices', 'Settings']) {
+        await more(page, name)
+        if (name === 'Devices') { await page.getByRole('switch', { name: 'Device link' }).click(); await page.getByRole('button', { name: 'Show code' }).click(); await expect(page.getByText('K7M2P-9XWQ4')).toBeVisible() }
+        await check(name.toLowerCase())
+      }
     })
   }
 }

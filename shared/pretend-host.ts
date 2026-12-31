@@ -1,5 +1,5 @@
 import type { AgentData } from './agent/agents.ts'
-import type { AddedServer, AppHost, CloudModel, LocalModel, Memory, SavedTurn } from './host.ts'
+import type { AddedServer, AppHost, CloudModel, LinkedDevice, LinkEvent, LocalModel, Memory, SavedTurn } from './host.ts'
 
 /** For working on the screen in a browser. Add ?fail, ?empty or ?slow to the address to see those cases. */
 const flags = new URLSearchParams(location.search)
@@ -37,6 +37,10 @@ let hangUp: (() => void) | null = null
 /** What Stella said aloud, for tests. */
 const said: string[] = []
 Object.assign(globalThis, { said })
+
+let linked: LinkedDevice[] = flags.has('linked') ? [{ id: 'aa', name: 'Kitchen tablet', share: 15, theirs: 13, online: true }, { id: 'bb', name: 'A laptop with a long name', share: 3, theirs: 15, online: false }] : []
+let tellLink: ((event: LinkEvent) => void) | null = null
+let endLink: (() => void) | null = null
 
 const REPLY = `Here is a **pretend** reply, so the screen can be tested without a model.
 
@@ -92,7 +96,7 @@ export const pretendHost: AppHost = {
     onEvent({ kind: 'ready' })
     await wait(200)
     onEvent({ kind: 'listening' })
-    for (const text of ['What is', 'What is a star?']) { await wait(200); onEvent({ kind: 'words', text }) }
+    for (const text of ['What is', 'What is a star?']) { await wait(700); onEvent({ kind: 'words', text }) }
     onEvent({ kind: 'heard', text: 'What is a star?' })
     if (interrupt) { await wait(1200); onEvent({ kind: 'interrupted' }); await wait(200); onEvent({ kind: 'heard', text: '' }) }
     await ended
@@ -201,6 +205,48 @@ export const pretendHost: AppHost = {
     const result = method === 'initialize' ? {} : method === 'tools/list' ? { tools: [{ name: 'say', description: 'Says it again', inputSchema: { type: 'object' } }] } : { content: [{ type: 'text', text: `echo ${params.arguments.text}` }] }
     return { id, result }
   },
+  async deviceName() { return 'This device' },
+  async power() { return { battery: 100, charging: true } },
+  async link() { return { on: tellLink !== null, name: 'This device', code: null, address: '192.168.1.20', devices: linked.map((device) => ({ ...device })) } },
+  async linkOn(_name, onEvent) {
+    if (flags.has('fail')) throw 'Another program uses the port of the device link. Is Stella open twice?'
+    tellLink = onEvent
+    await wait(50)
+    onEvent({ kind: 'changed' })
+    await new Promise<void>((resolve) => { endLink = resolve })
+    tellLink = null
+  },
+  async linkOff() { endLink?.() },
+  async linkCode(on) {
+    if (!on) return null
+    // Someone enters the code on a phone.
+    if (flags.has('visitor')) setTimeout(() => {
+      linked = [...linked, { id: 'cc', name: 'Phone', share: 15, theirs: 15, online: true }]
+      tellLink?.({ kind: 'linked', id: 'cc', name: 'Phone' })
+      tellLink?.({ kind: 'text', name: 'Phone', text: 'https://example.com/recipe' })
+    }, 700)
+    return { code: 'K7M2P-9XWQ4', seconds: 120 }
+  },
+  async linkJoin(code) {
+    await wait(300)
+    if (code.toUpperCase().replace(/\W/g, '') !== 'K7M2P9XWQ4') throw 'The code is wrong or too old.'
+    linked = [...linked, { id: 'dd', name: 'Desktop', share: 15, theirs: 15, online: true }]
+    return { id: 'dd', name: 'Desktop' }
+  },
+  async linkShare(id, share) { linked = linked.map((device) => (device.id === id ? { ...device, share } : device)) },
+  async unlink(id) { linked = linked.filter((device) => device.id !== id) },
+  async linkSync() { await wait(100) },
+  async linkAble() {},
+  async linkText() { await wait(100) },
+  async linkFile() { await wait(100) },
+  async linkTask(task, goal, _role, device) {
+    const to = linked.find(({ id, online }) => online && (id === device || device === null))
+    if (!to) return null
+    setTimeout(() => tellLink?.({ kind: 'result', device: to.id, task, attempt: 1, ok: true, text: `${to.name} did: ${goal}` }), 900)
+    return { device: to.id, name: to.name, held: { device: to.id, until: 0, attempt: 1, state: 1 } }
+  },
+  async linkFinish() { return true },
+  async linkResult() {},
   async agents() { return [...agents].map(([id, data]) => ({ id, data })).reverse() },
   async saveAgent(id, data) { agents.set(id ??= ++lastId, structuredClone(data)); return id },
   async deleteAgent(id) { agents.delete(id) },

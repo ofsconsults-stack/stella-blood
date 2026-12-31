@@ -40,6 +40,9 @@ export async function getHost(): Promise<Host> {
     say: (text, language, onReady) => (language === 'en' ? call('say', { text }, onReady) : systemVoice(text, language, onReady)),
     hush: async () => { globalThis.speechSynthesis?.cancel(); await call('hush') },
     platform: 'desktop',
+    deviceName: async () => (await call<{ name: string }>('link')).name,
+    // Computers are mostly plugged in, and the system tells a window nothing about it.
+    power: async () => ({ battery: 100, charging: true }),
     start: () => invoke('start'),
     chooseModel: () => invoke('choose_model'),
     connectCloud: (provider, access) => invoke('connect_cloud', { provider, access }),

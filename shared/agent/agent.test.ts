@@ -133,6 +133,50 @@ test('agents run one by one, can be stopped, and survive a restart', async () =>
   await assert.rejects(later.start({ goal: '  ' }), /needs a goal/)
 })
 
+test('a task goes to another device and its answer comes back once', async () => {
+  const make = (run: () => Promise<Outcome>) => {
+    const saved = new Map<number, AgentData>()
+    let last = 0
+    return new Agents({
+      async agents() { return [] },
+      async saveAgent(id, data) { id ??= ++last; saved.set(id, structuredClone(data)); return id },
+      async deleteAgent(id) { saved.delete(id) },
+    }, run, async () => {})
+  }
+  const never = async () => { throw new Error('must not run here') }
+  const pc = make(async () => ({ thought: '', answer: '3', steps: [], forgot: 0, done: reply('').done }))
+  const phone = make(never)
+  let online = false
+  phone.connect({
+    async give(task, { goal, held }) {
+      if (!online || held) return null
+      await pc.start({ goal, from: { device: 'phone', name: 'Phone', task, attempt: 1, told: false } })
+      return { device: 'pc', name: 'PC', held: { device: 'pc', until: 0, attempt: 1, state: 1 } }
+    },
+    accepts: async (_held, _device, attempt) => attempt === 1,
+    tell: never,
+  })
+  let tries = 0
+  pc.connect({
+    give: never, accepts: never,
+    async tell(_device, task, attempt, ok, text) {
+      if (++tries === 1) throw new Error('not reachable')
+      await phone.answered('pc', task, 9, true, 'an old answer')
+      await phone.answered('pc', task, attempt, ok, text)
+    },
+  })
+  await phone.start({ goal: 'count', device: 'any' })
+  await wait(10)
+  assert.equal(phone.list()[0]!.status, 'waiting')
+  online = true
+  await phone.tick()
+  await wait(10)
+  assert.deepEqual([phone.list()[0]!.status, phone.list()[0]!.deviceName, pc.list()[0]!.from!.told], ['working', 'PC', false])
+  await pc.tick()
+  await wait(10)
+  assert.deepEqual([phone.list()[0]!.status, phone.list()[0]!.result, pc.list()[0]!.from!.told, tries], ['done', '3', true, 2])
+})
+
 test('a guide goes with the request and brings its tools', async () => {
   const guide: IndexedSkill = { name: 'packing', description: '', keywords: ['pack for'], hosts: [], needs: [], uses: ['weather'], group: 'x', platforms: ['desktop'], guide: 'Check the weather first.' }
   const picked = pickSkills('What should I pack for Lagos?', [weather, sums, guide])

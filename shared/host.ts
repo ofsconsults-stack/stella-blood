@@ -1,5 +1,5 @@
 import type { SystemInfo } from '../contracts/skill.ts'
-import type { AgentStore } from './agent/agents.ts'
+import type { AgentStore, Held } from './agent/agents.ts'
 import type { Done, Message, Reply, Step } from './agent/work.ts'
 import type { ServerAddress } from './mcp/client.ts'
 
@@ -21,8 +21,46 @@ export interface VoiceLanguage { code: string; name: string; size: number }
 /** `words` may still change, `heard` is final. `more`: the user goes on before Stella has answered. */
 export type VoiceEvent = { kind: 'ready' | 'listening' | 'more' | 'interrupted' } | { kind: 'words' | 'heard'; text: string }
 
+/** What two devices exchange. One bit each, the same as in core/link.blood. */
+export const SHARE = { memory: 1, chats: 2, files: 4, tasks: 8 }
+export interface LinkedDevice { id: string; name: string; share: number; theirs: number; online: boolean }
+/** `address` is for the other device, if it can't find this one by itself. */
+export interface LinkInfo { on: boolean; name: string; code: string | null; address: string | null; devices: LinkedDevice[] }
+export type LinkEvent =
+  | { kind: 'changed'; problem?: string } | { kind: 'linked'; id: string; name: string } | { kind: 'records'; memories: boolean; chats: boolean }
+  | { kind: 'task'; device: string; name: string; task: string; attempt: number; goal: string; role: string | null }
+  | { kind: 'result'; device: string; task: string; attempt: number; ok: boolean; text: string }
+  | { kind: 'text'; name: string; text: string } | { kind: 'file'; name: string; path: string }
+/** `battery` in percent. */
+export interface Able { ready: boolean; running: number; battery: number; charging: boolean }
+
+/** The link between the user's own devices, in `rust/app/src/link.rs`. */
+export interface LinkHost {
+  link(): Promise<LinkInfo>
+  /** Runs until `linkOff`. */
+  linkOn(name: string, onEvent: (event: LinkEvent) => void): Promise<void>
+  linkOff(): Promise<void>
+  /** Shows a code that links one device within two minutes, or takes it away. */
+  linkCode(on: boolean): Promise<{ code: string; seconds: number } | null>
+  linkJoin(code: string, address: string | null): Promise<{ id: string; name: string }>
+  linkShare(id: string, share: number): Promise<void>
+  unlink(id: string): Promise<void>
+  linkSync(): Promise<void>
+  linkAble(able: Able): Promise<void>
+  linkText(id: string, text: string): Promise<void>
+  /** Sends a file of Stella's own folder. */
+  linkFile(id: string, path: string): Promise<void>
+  /** Without a device, the one that suits it best. */
+  linkTask(task: string, goal: string, role: string | null, device: string | null, held: Held | null): Promise<{ here: true } | { here?: false; device: string; name: string; held: Held } | null>
+  linkFinish(held: Held, id: string, attempt: number): Promise<boolean>
+  linkResult(id: string, task: string, attempt: number, ok: boolean, text: string): Promise<void>
+}
+
 /** What an app gives to the parts that all apps share. */
-export interface AppHost extends AgentStore {
+export interface AppHost extends AgentStore, LinkHost {
+  /** What this device is called, until the user gives it another name. */
+  deviceName(): Promise<string>
+  power(): Promise<{ battery: number; charging: boolean }>
   /** Phones can't start programs, so they only use MCP servers with an address. */
   platform: 'desktop' | 'mobile'
   /** Saves a question. Without a chat, it starts a new one. */
@@ -112,7 +150,7 @@ export function fromBase64(text: string): Uint8Array {
 }
 
 /** What `rust/app` does in the same way on every device. */
-export function nativeHost(call: Call): Omit<AppHost, 'platform' | 'listen' | 'say' | 'hush' | 'start' | 'chooseModel' | 'connectCloud' | 'disconnectCloud' | 'cloudModels' | 'cloudGenerate' | 'openLink' | 'fetch' | 'secret' | 'setSecret' | 'addServer' | 'removeServer' | 'askServer'> {
+export function nativeHost(call: Call): Omit<AppHost, 'platform' | 'deviceName' | 'power' | 'listen' | 'say' | 'hush' | 'start' | 'chooseModel' | 'connectCloud' | 'disconnectCloud' | 'cloudModels' | 'cloudGenerate' | 'openLink' | 'fetch' | 'secret' | 'setSecret' | 'addServer' | 'removeServer' | 'askServer'> {
   return {
     begin: (chatId, question) => call('begin', { chatId, question }),
     generate: (messages, tools, thinkLonger, onEvent) => call('generate', { messages, tools, thinkLonger }, onEvent),
@@ -152,5 +190,19 @@ export function nativeHost(call: Call): Omit<AppHost, 'platform' | 'listen' | 's
     lanBroadcast: async (port, data, ms) => (await call<{ host: string; data: string }[]>('lan_broadcast', { port, data: toBase64(data), ms })).map((reply) => ({ ...reply, data: fromBase64(reply.data) })),
     readPage: (url) => call('read_page', { url }),
     servers: () => call('servers'),
+    link: () => call('link'),
+    linkOn: (name, onEvent) => call('link_on', { name }, onEvent),
+    linkOff: () => call('link_off'),
+    linkCode: (on) => call('link_code', { on }),
+    linkJoin: (code, address) => call('link_join', { code, address }),
+    linkShare: (id, share) => call('link_share', { id, share }),
+    unlink: (id) => call('unlink', { id }),
+    linkSync: () => call('link_sync'),
+    linkAble: (able) => call('link_able', { able }),
+    linkText: (id, text) => call('link_text', { id, text }),
+    linkFile: (id, path) => call('link_file', { id, path }),
+    linkTask: (task, goal, role, device, held) => call('link_task', { task, goal, role, device, held }),
+    linkFinish: (held, id, attempt) => call('link_finish', { held, id, attempt }),
+    linkResult: (id, task, attempt, ok, text) => call('link_result', { id, task, attempt, ok, text }),
   }
 }

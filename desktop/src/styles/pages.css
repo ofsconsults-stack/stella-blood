@@ -29,9 +29,8 @@
 .files li + li { border-top: 1px solid var(--line); }
 .result.result { white-space: pre-wrap; color: var(--ink); font-size: 1rem; }
 
-.new-agent { display: grid; grid-template-columns: 1fr 1fr auto; align-items: end; gap: 0.75rem; }
+.new-agent { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr)); align-items: end; gap: 0.75rem; }
 .new-agent .wide { grid-column: 1 / -1; }
-@media (width < 40rem) { .new-agent { grid-template-columns: minmax(0, 1fr); } }
 
 .setting { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; padding-block: 0.4rem; }
 .setting > span:first-child, .setting > label:first-child { flex: 1 1 12rem; }
@@ -39,3 +38,6 @@
 .facts > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; padding-block: 0.6rem; border-bottom: 1px solid var(--line); }
 .facts dt { font-weight: 550; }
 .facts dd { color: var(--soft); overflow-wrap: anywhere; }
+.setting.slim { flex-wrap: nowrap; padding-block: 0; min-height: var(--touch); }
+.setting.slim > span:first-child { flex: 1 1 0; }
+.code { font: 600 clamp(1.4rem, 7vw, 1.9rem)/1.4 ui-monospace, 'Cascadia Mono', Consolas, monospace; letter-spacing: 0.06em; color: var(--violet); user-select: all; }

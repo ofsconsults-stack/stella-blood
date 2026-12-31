@@ -73,6 +73,19 @@ export class Chat {
     if (!this.#state.busy) this.#show({ id, turns: saved.map(({ done, ...turn }) => ({ ...turn, forgot: 0, learned: [], done: done ?? undefined, lost: !done })) })
   }
 
+  /** Shows what came from another device. */
+  async refresh() {
+    this.#show({ version: this.#state.version + 1 })
+    const { id } = this.#state
+    if (id === null || this.#state.busy) return
+    const saved = await this.#host.turns(id)
+    if (this.#state.busy || this.#state.id !== id) return
+    // It was deleted there.
+    if (saved.length === 0) return this.clear()
+    const known = new Map(this.#state.turns.map((turn) => [turn.id, turn]))
+    this.#show({ turns: saved.map(({ done, ...turn }) => ({ forgot: 0, learned: [], ...known.get(turn.id), ...turn, done: done ?? undefined, lost: !done })) })
+  }
+
   /** Takes back what a message taught Stella. */
   async undo(turn: number, { memory, replaced }: Learned) {
     await (replaced === null ? this.#host.forget(memory.id) : this.#host.editMemory(memory.id, replaced))

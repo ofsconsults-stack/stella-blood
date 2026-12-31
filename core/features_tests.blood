@@ -59,32 +59,6 @@ test "a click is not speech, and talking on drops the reply" {
     assert turn_step(mut t, HEAR_REPLY_STARTED, 0.0, 0) == DO_STOP_SPEAKING
 }
 
-test "stamps keep rising when the clock goes back" (seed: u64, mut random: std.Tape) {
-    let last = 0u64
-    for _ in 0..20 {
-        let now = random.pick(2_000_000_000_000)
-        let stamp = next_stamp(last, now)
-        assert stamp > last
-        last = stamp
-    }
-}
-
-test "a device with a wrong clock can't win forever" {
-    let now = 1_800_000_000_000u64
-    assert stamp_ok(next_stamp(0, now + 60_000), now)
-    assert !stamp_ok(next_stamp(0, now + 3_600_000), now)
-}
-
-test "devices agree whatever order changes arrive in" (seed: u64, mut random: std.Tape) {
-    let versions: Vec<Version> = []
-    for i in 0..6 { versions.push(Version { stamp: random.pick(3), device: i }) }
-    let a = versions[0]
-    for i in 1..6 { if wins(versions[i], a) { a = versions[i] } }
-    let b = versions[5]
-    for i in 0..5 { if wins(versions[4 - i], b) { b = versions[4 - i] } }
-    assert a == b
-}
-
 test "secrets are never shared, other kinds need both sides" {
     let all = std.u32.MAX
     assert !may_share(SHARE_SECRETS, all, all)

@@ -41,7 +41,6 @@ typedef struct { uint32_t state, speech_ms, silence_ms, sentence; } stella_turn;
 typedef uint32_t (*stella_turn_step_fn)(stella_turn *turn, uint32_t event, float value, uint32_t ms);
 
 /* Linked devices: see core/link.blood. Functions that answer yes or no return 1 or 0. */
-typedef struct { uint64_t stamp, device; } stella_version;
 typedef struct {
     uint64_t id, free_bytes, abilities;
     uint32_t tokens_per_second, battery_percent, flags, running_tasks;
@@ -54,9 +53,6 @@ typedef struct {
     uint64_t device, until_ms;
     uint32_t attempt, state;
 } stella_claim;
-typedef uint64_t (*stella_link_next_stamp_fn)(uint64_t last, uint64_t now_ms);
-typedef uint32_t (*stella_link_stamp_ok_fn)(uint64_t stamp, uint64_t now_ms);
-typedef uint32_t (*stella_link_wins_fn)(const stella_version *theirs, const stella_version *mine);
 typedef uint32_t (*stella_link_may_share_fn)(uint32_t kind, uint32_t mine, uint32_t theirs);
 typedef uint64_t (*stella_link_pick_device_fn)(const stella_device *devices, size_t count, const stella_task *task,
                                                uint64_t here);

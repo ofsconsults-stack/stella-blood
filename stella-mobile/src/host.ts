@@ -10,6 +10,8 @@ declare class StellaCore extends NativeModule<{ onLetter(event: { letter: string
   send(letter: string): void
   /** Starts or ends the sound of the microphone, which goes to rust/mobile. */
   microphone(on: boolean): Promise<void>
+  /** The charge in percent, and whether it is charging. */
+  battery(): [number, boolean]
 }
 
 /** The key store only takes these letters in names. */
@@ -90,6 +92,8 @@ export async function getHost(): Promise<AppHost> {
       }
       if (failed) throw failed
     },
+    deviceName: async () => (Platform.OS === 'android' ? Platform.constants.Model : 'iPhone'),
+    power: async () => { const [battery, charging] = core.battery(); return { battery, charging } },
     // The phone's own voices know most languages and take no memory of Stella.
     say: (text, language, onReady) => new Promise((resolve, reject) => {
       Speech.speak(text, { language, onDone: () => resolve(), onStopped: () => resolve(), onError: () => reject(new Error('This phone has no voice for this language. You can add one in its settings, under Text-to-speech.')) })

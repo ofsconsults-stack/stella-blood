@@ -31,8 +31,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: sudo apt-get update -q && sudo apt-get install -qy libasound2-dev
-      - name: Shared Rust libraries
-        run: bash tools/ci/explain.sh cargo test -p chat-format -p stella-store -p stella-device -p stella-app -p stella-mobile
+      - run: bash tools/ci/get-blood.sh
+      - name: Shared Rust libraries, with the real core for the device link
+        run: |
+          export STELLA_CORE=$PWD/build/core
+          mkdir -p $STELLA_CORE
+          (cd core && BLOOD_TOOLCHAIN=local BLOOD_CPU=x86-64-v3 bash ../tools/ci/explain.sh blood build stella_core --release --emit cdylib -o $STELLA_CORE/libstella_core.so)
+          bash tools/ci/explain.sh cargo test -p chat-format -p stella-store -p stella-device -p stella-link -p stella-app -p stella-mobile
       - run: npm ci --ignore-scripts
       - run: npm run types
         working-directory: desktop

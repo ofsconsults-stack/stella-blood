@@ -1,9 +1,11 @@
 //! Chats and memories, in one SQLite file on the user's device.
 
 mod context;
+mod journal;
 mod learn;
 
 pub use context::messages;
+pub use journal::{Changes, Kind, News};
 pub use learn::{Fact, learn};
 
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -12,7 +14,7 @@ use serde_json::Value;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const VERSION: i64 = 1;
+const VERSION: i64 = 2;
 
 pub type Result<T> = std::result::Result<T, String>;
 
@@ -103,6 +105,9 @@ impl Store {
         if version == 0 {
             work.execute_batch(include_str!("schema.sql")).map_err(problem)?;
         }
+        if version < 2 {
+            work.execute_batch(include_str!("journal.sql")).map_err(problem)?;
+        }
         work.commit().map_err(problem)?;
         Ok(Store { db })
     }
@@ -132,8 +137,12 @@ impl Store {
 
     pub fn new_chat(&self, question: &str) -> Result<Chat> {
         let (title, updated) = (title_from(question), now());
-        self.db.execute("INSERT INTO chats (title, updated) VALUES (?1, ?2)", params![title, updated]).map_err(problem)?;
-        Ok(Chat { id: self.db.last_insert_rowid(), title, updated })
+        self.whole(|| {
+            self.db.execute("INSERT INTO chats (title, updated) VALUES (?1, ?2)", params![title, updated]).map_err(problem)?;
+            let id = self.db.last_insert_rowid();
+            self.changed(Kind::Chat, id, None)?;
+            Ok(Chat { id, title: title.clone(), updated })
+        })
     }
 
     pub fn rename_chat(&self, id: i64, title: &str) -> Result<()> {
@@ -141,17 +150,23 @@ impl Store {
         if title.is_empty() {
             return Err("A chat needs a name.".into());
         }
-        self.db.execute("UPDATE chats SET title = ?2 WHERE id = ?1", params![id, title]).map_err(problem)?;
-        Ok(())
+        self.whole(|| {
+            let found = self.db.execute("UPDATE chats SET title = ?2 WHERE id = ?1", params![id, title]).map_err(problem)?;
+            if found > 0 { self.changed(Kind::Chat, id, None) } else { Ok(()) }
+        })
     }
 
     pub fn delete_chat(&self, id: i64) -> Result<()> {
-        self.db.execute("DELETE FROM chats WHERE id = ?1", [id]).map_err(problem)?;
-        Ok(())
+        self.whole(|| {
+            self.forget_turns(id)?;
+            self.removed(Kind::Chat, id)?;
+            self.db.execute("DELETE FROM chats WHERE id = ?1", [id]).map_err(problem)?;
+            Ok(())
+        })
     }
 
     pub fn turns(&self, chat: i64) -> Result<Vec<Turn>> {
-        self.list("SELECT id, question, thought, answer, steps, done FROM turns WHERE chat = ?1 ORDER BY id", [chat], |row| {
+        self.list("SELECT id, question, thought, answer, steps, done FROM turns WHERE chat = ?1 ORDER BY asked, id", [chat], |row| {
             let steps: String = row.get(4)?;
             let done: Option<String> = row.get(5)?;
             Ok(Turn {
@@ -167,20 +182,28 @@ impl Store {
 
     /// Saves a question before its reply is written, so that it isn't lost if the app closes.
     pub fn ask(&self, chat: i64, question: &str) -> Result<i64> {
-        self.db.execute("INSERT INTO turns (chat, question) VALUES (?1, ?2)", params![chat, question]).map_err(problem)?;
-        let turn = self.db.last_insert_rowid();
-        self.db.execute("UPDATE chats SET updated = ?2 WHERE id = ?1", params![chat, now()]).map_err(problem)?;
-        Ok(turn)
+        self.whole(|| {
+            let asked = now();
+            self.db.execute("INSERT INTO turns (chat, question, asked) VALUES (?1, ?2, ?3)", params![chat, question, asked]).map_err(problem)?;
+            let turn = self.db.last_insert_rowid();
+            self.db.execute("UPDATE chats SET updated = ?2 WHERE id = ?1", params![chat, asked]).map_err(problem)?;
+            self.changed(Kind::Turn, turn, None)?;
+            Ok(turn)
+        })
     }
 
     pub fn answer(&self, turn: i64, thought: &str, answer: &str, steps: &Value, done: &Value) -> Result<()> {
-        self.db
-            .execute(
-                "UPDATE turns SET thought = ?2, answer = ?3, steps = ?4, done = ?5 WHERE id = ?1",
-                params![turn, thought, answer, steps.to_string(), done.to_string()],
-            )
-            .map_err(problem)?;
-        Ok(())
+        self.whole(|| {
+            let found = self
+                .db
+                .execute(
+                    "UPDATE turns SET thought = ?2, answer = ?3, steps = ?4, done = ?5 WHERE id = ?1",
+                    params![turn, thought, answer, steps.to_string(), done.to_string()],
+                )
+                .map_err(problem)?;
+            // The chat may have been deleted while the reply was written.
+            if found > 0 { self.changed(Kind::Turn, turn, None) } else { Ok(()) }
+        })
     }
 
     /// The newest first.
@@ -265,10 +288,14 @@ impl Store {
             self.edit_memory(old.id, text)?;
             return Ok(Some(Learned { memory: Memory { id: old.id, text: text.into() }, replaced: Some(old.text) }));
         }
-        self.db
-            .execute("INSERT INTO memories (topic, text, updated) VALUES (?1, ?2, ?3)", params![fact.topic, text, now()])
-            .map_err(problem)?;
-        Ok(Some(Learned { memory: Memory { id: self.db.last_insert_rowid(), text: text.into() }, replaced: None }))
+        self.whole(|| {
+            self.db
+                .execute("INSERT INTO memories (topic, text, updated) VALUES (?1, ?2, ?3)", params![fact.topic, text, now()])
+                .map_err(problem)?;
+            let id = self.db.last_insert_rowid();
+            self.changed(Kind::Memory, id, fact.topic.as_deref())?;
+            Ok(Some(Learned { memory: Memory { id, text: text.into() }, replaced: None }))
+        })
     }
 
     pub fn edit_memory(&self, id: i64, text: &str) -> Result<()> {
@@ -276,13 +303,18 @@ impl Store {
         if text.is_empty() {
             return Err("A memory can't be empty. Use Forget to remove it.".into());
         }
-        self.db.execute("UPDATE memories SET text = ?2, updated = ?3 WHERE id = ?1", params![id, text, now()]).map_err(problem)?;
-        Ok(())
+        self.whole(|| {
+            let found = self.db.execute("UPDATE memories SET text = ?2, updated = ?3 WHERE id = ?1", params![id, text, now()]).map_err(problem)?;
+            if found > 0 { self.changed(Kind::Memory, id, None) } else { Ok(()) }
+        })
     }
 
     pub fn forget(&self, id: i64) -> Result<()> {
-        self.db.execute("DELETE FROM memories WHERE id = ?1", [id]).map_err(problem)?;
-        Ok(())
+        self.whole(|| {
+            self.removed(Kind::Memory, id)?;
+            self.db.execute("DELETE FROM memories WHERE id = ?1", [id]).map_err(problem)?;
+            Ok(())
+        })
     }
 }
 

@@ -88,6 +88,7 @@ jobs:
   emulator:
     needs: apk
     runs-on: ubuntu-24.04
+    permissions: { contents: write }
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -123,28 +124,17 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           working-directory: stella-mobile
-          script: bash ../tools/ci/explain.sh npm run e2e -- --project=android
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with: { name: "pictures-${{ matrix.api }}", path: test-results/pictures, if-no-files-found: ignore }
-
-  # Puts the pictures of the last build on a branch of their own, where they can be looked at without downloading an archive.
-  pictures:
-    needs: emulator
-    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions: { contents: write }
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with: { pattern: "pictures-*", path: pictures }
-      - run: |
-          [ -d pictures ] || exit 0
+          script: bash ../tools/ci/explain.sh timeout ${{ matrix.engine && 45 || 15 }}m npm run e2e -- --project=android
+      # Puts the pictures on a branch of their own, where they can be looked at without downloading an archive.
+      - if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          [ -d test-results/pictures ] || exit 0
+          mv test-results/pictures "$RUNNER_TEMP/pictures"
+          cd "$RUNNER_TEMP/pictures"
+          git init -q
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout --orphan ci-pictures
-          git rm -rfq --cached .
-          git add -f pictures
+          git add -A
           git commit -qm "Pictures of build ${{ github.run_number }}"
-          git push -qf origin ci-pictures
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" push -qf "https://github.com/$GITHUB_REPOSITORY.git" HEAD:refs/heads/ci-pictures-${{ matrix.api }}
+        env: { TOKEN: "${{ github.token }}" }

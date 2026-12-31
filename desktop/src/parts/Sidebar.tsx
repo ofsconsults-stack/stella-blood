@@ -7,10 +7,11 @@ import { Confirm } from './controls.tsx'
 import { Icon, IconButton } from './Icon.tsx'
 import { Star, type Mood } from './Star.tsx'
 
-export type Page = 'chat' | 'models' | 'skills' | 'hub' | 'agents' | 'memory' | 'settings'
+export type Page = 'chat' | 'models' | 'skills' | 'hub' | 'agents' | 'memory' | 'devices' | 'settings'
 const PAGES: { page: Page; name: string; icon: IconName }[] = [
   { page: 'models', name: 'Models', icon: 'models' }, { page: 'skills', name: 'Skills', icon: 'skills' }, { page: 'hub', name: 'Hub', icon: 'hub' },
   { page: 'agents', name: 'Agents', icon: 'agents' }, { page: 'memory', name: 'Memory', icon: 'memory' },
+  { page: 'devices', name: 'Devices', icon: 'devices' },
 ]
 
 interface Props {

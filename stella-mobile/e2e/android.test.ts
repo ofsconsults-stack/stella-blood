@@ -17,7 +17,8 @@ const shell = async (command: string) => (await device.shell(command)).toString(
 const picture = (name: string) => device.screenshot({ path: `${PICTURES}/${name}.png` })
 const named = (desc: string | RegExp): AndroidSelector => ({ pkg: APP, desc })
 const words = (text: string | RegExp): AndroidSelector => ({ pkg: APP, text })
-const tap = (name: string | RegExp, timeout = 20_000) => device.tap(named(name), { timeout })
+/** A button may only turn active a moment after a field was filled. */
+const tap = (name: string | RegExp, timeout = 20_000) => device.tap({ ...named(name), enabled: true }, { timeout })
 const see = (text: string | RegExp, timeout = 20_000) => device.wait(words(text), { timeout })
 
 /** Buttons further down the page don't exist for the driver until they are on the screen. */
@@ -57,7 +58,7 @@ test.afterEach(async ({}, { status, title }) => {
   if (status === 'passed' || !device) return
   await picture(`failed ${title}`.replace(/\W+/g, '-')).catch(() => {})
   const log = await shell('logcat -d -t 400 ReactNativeJS:V *:W').catch(String)
-  const lines = log.split('\n').filter((line) => /AndroidRuntime|ReactNative|stella|DEBUG|linker|FATAL|UnsatisfiedLink/i.test(line)).slice(-40).join('\n')
+  const lines = `${await shell(`pidof ${APP}; dumpsys window | grep -E "mCurrentFocus|mFocusedApp"; logcat -d -t 60 --pid=$(pidof ${APP})`).catch(String)}\n${log}`.split('\n').filter((line) => /^\d+$|mCurrentFocus|mFocusedApp|app\.stella|AndroidRuntime|ReactNative|stella|DEBUG|linker|FATAL|UnsatisfiedLink/i.test(line)).slice(-40).join('\n')
   console.log(process.env.CI ? `\n::error title=What Android said::${lines.slice(-3500).replaceAll('%', '%25').replaceAll('\r', '').replaceAll('\n', '%0A')}` : lines)
 })
 

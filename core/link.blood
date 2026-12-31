@@ -1,36 +1,9 @@
-/// Rules for linked devices: which copy of a record wins, what may be shared, and which device does a
-/// task. Finding devices, pairing and encryption are the host's job.
+/// Rules for linked devices: what may be shared, which device does a task, and who holds it. Finding
+/// devices, encryption and the versions of records are the host's job.
 namespace stella_core
 
-/// A stamp is the time in milliseconds times 65536, plus a counter. Stamps keep the order of changes
-/// even when the clocks of two devices differ a little.
-const COUNTER: u64 = 65_536
+/// Times are in milliseconds.
 const MAX_MS: u64 = 281_474_976_710_655
-/// A stamp from further ahead means that the other device's clock is wrong.
-const MAX_AHEAD_MS: u64 = 300_000
-
-/// The stamp for a change made here now. `last` is the newest stamp this device has seen.
-pub fn next_stamp(last: u64, now_ms: u64) -> u64 {
-    let now = std.num.min(now_ms, MAX_MS) * COUNTER
-    if now > last { now } else if last < std.u64.MAX { last + 1 } else { last }
-}
-
-/// False for a stamp so far ahead that it would win over every later change.
-pub fn stamp_ok(stamp: u64, now_ms: u64) -> bool {
-    stamp / COUNTER <= std.num.min(now_ms, MAX_MS - MAX_AHEAD_MS) + MAX_AHEAD_MS
-}
-
-/// Which copy of a record to keep. Every device gets the same answer, whatever arrives first.
-/// A deletion is a version like any other, so an old copy can't bring a record back.
-@repr(C) @derive(Copy, Eq, Show)
-pub struct Version {
-    pub stamp: u64
-    pub device: u64
-}
-
-pub fn wins(theirs: Version, mine: Version) -> bool {
-    if theirs.stamp != mine.stamp { theirs.stamp > mine.stamp } else { theirs.device > mine.device }
-}
 
 pub const SHARE_MEMORY: u32 = 1
 pub const SHARE_CHATS: u32 = 2
