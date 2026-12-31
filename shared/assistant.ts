@@ -6,7 +6,7 @@ import { ModelQueue } from './agent/queue.ts'
 import { roles, TEAM, type Role } from './agent/roles.ts'
 import { teamwork } from './agent/team.ts'
 import { work, type Message, type Outcome, type Reply, type Step } from './agent/work.ts'
-import { textsOf, withNames, type Attached } from './attach.ts'
+import { asked, withNames, type Attached } from './attach.ts'
 import type { AppHost, Begun, ReplyEvent } from './host.ts'
 import { Hub } from './hub.ts'
 import { Models } from './models/models.ts'
@@ -156,7 +156,7 @@ export class Assistant {
       onBegin(begun)
       const outcome = await work({
         messages: begun.messages.map((message, i, all) => (i < all.length - 1 || attached.length === 0 ? message
-          : { ...message, content: [textsOf(attached, model.context), question].filter(Boolean).join('\n\n'), ...(pictures.length > 0 && { pictures }) })),
+          : { ...message, content: asked(message.content, attached, model.context), ...(pictures.length > 0 && { pictures }) })),
         // A guide helps every model, also those that can't use tools.
         // Words like "this file" mean what is attached, not Stella's own folder.
         skills: pickSkills(question, await this.#skills(), recent).filter((skill) => (model.canUseTools || skill.guide) && !(attached.some(({ text }) => text) && skill.name === 'files' && !/\b(save|write|create|make|export)\b/i.test(question))),

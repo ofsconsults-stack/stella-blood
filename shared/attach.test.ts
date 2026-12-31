@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { readAttached, textsOf, withNames } from './attach.ts'
+import { asked, readAttached, textsOf, withNames } from './attach.ts'
 
 const host = { pdfText: async () => 'From the PDF' }
 const bytes = (text: string) => new TextEncoder().encode(text)
@@ -18,6 +18,8 @@ test('long files leave room for the chat', () => {
   const texts = textsOf(files, 4096)
   assert.ok(texts.length < 4600 && texts.includes('did not fit') && texts.includes('short'))
   assert.ok(!textsOf(files, 0).includes('did not fit'))
+  assert.match(asked('Hi (You also remember: tea)', files, 4096), /short[^]*Hi \(You also remember: tea\)$/)
+  assert.equal(asked('Hi', [], 4096), 'Hi')
   assert.equal(withNames('Hi', files), 'Hi\n[With a, b, c]')
   assert.equal(withNames('Hi', []), 'Hi')
 })
