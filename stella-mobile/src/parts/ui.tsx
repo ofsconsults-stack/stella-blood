@@ -17,8 +17,8 @@ export function Words({ children, size = 16, color = 'ink', strong, code, style,
   return <Text {...rest} style={[{ color: colors[color], fontFamily: code ? FONT.code : strong ? FONT.strong : FONT.normal, fontSize: size * scale, lineHeight: size * scale * 1.45 }, style]}>{children}</Text>
 }
 
-export function Heading({ children, level = 2 }: { children: ReactNode; level?: 2 | 3 }) {
-  return <Words role="heading" aria-level={level} strong={level === 3} size={level === 2 ? 26 : 17}>{children}</Words>
+export function Heading({ children, level = 2, center }: { children: ReactNode; level?: 2 | 3; center?: boolean }) {
+  return <Words style={center && { textAlign: 'center' }} role="heading" aria-level={level} strong={level === 3} size={level === 2 ? 26 : 17}>{children}</Words>
 }
 
 /** Decoration. What it means is always written next to it or in the name of its button. */
@@ -206,9 +206,10 @@ export const styles = StyleSheet.create({
   card: { borderWidth: 1, borderRadius: 16, padding: 16, gap: 10 },
   callout: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10 },
   field: { gap: 4 },
-  input: { minHeight: TOUCH, borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, fontFamily: FONT.normal },
+  // The width of the border never changes: Android would drop the padding then.
+  input: { minHeight: TOUCH, borderWidth: 1.5, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, fontFamily: FONT.normal },
   lines: { minHeight: 84, textAlignVertical: 'top' },
-  focused: { borderWidth: 2, paddingHorizontal: 13, paddingVertical: 9, outlineWidth: 0 },
+  focused: { outlineWidth: 0 },
   choice: { flexDirection: 'row', flexWrap: 'wrap', alignSelf: 'flex-start', borderWidth: 1, borderRadius: 14, padding: 3, gap: 3 },
   option: { minHeight: TOUCH - 4, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, borderRadius: 11 },
   toggle: { width: 60, height: TOUCH, alignItems: 'center', justifyContent: 'center' },

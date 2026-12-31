@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { BackHandler, KeyboardAvoidingView, Pressable, useWindowDimensions, View } from 'react-native'
+import { BackHandler, Keyboard, KeyboardAvoidingView, Pressable, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Assistant } from '../../shared/assistant.ts'
 import { Chat, textOf } from '../../shared/chat.ts'
@@ -51,6 +51,7 @@ export function App({ host }: { host: AppHost }) {
   const [screen, setScreen] = useState<Screen>('chat')
   const [chats, setChats] = useState(false)
   const [notice, setNotice] = useState('')
+  const [typing, setTyping] = useState(false)
   const usable = models.current() !== null && opening === ''
   const onProblem = (error: unknown) => setNotice(textOf(error))
   const rail = width >= 720
@@ -62,6 +63,11 @@ export function App({ host }: { host: AppHost }) {
     const timer = setInterval(() => { assistant.tick().catch(onProblem) }, 30_000)
     return () => clearInterval(timer)
   }, [assistant])
+  // The tabs would only take room from what the user writes about.
+  useEffect(() => {
+    const listeners = [Keyboard.addListener('keyboardDidShow', () => setTyping(true)), Keyboard.addListener('keyboardDidHide', () => setTyping(false))]
+    return () => { for (const listener of listeners) listener.remove() }
+  }, [])
   // Back leads to More from its pages, then to the chat, and then out of the app.
   useEffect(() => {
     const listener = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -111,7 +117,7 @@ export function App({ host }: { host: AppHost }) {
           {screen === 'hub' && <HubScreen hub={assistant.hub} onBack={back} onProblem={onProblem} />}
           {screen === 'memory' && <MemoryScreen key={memories} host={host} onBack={back} />}
           {screen === 'devices' && <DevicesScreen {...{ link, host }} onBack={back} />}
-          {screen === 'settings' && <SettingsScreen {...{ assistant, voice, onProblem }} onBack={back} />}
+          {screen === 'settings' && <SettingsScreen {...{ assistant, host, voice, onProblem }} onBack={back} />}
           {screen === 'more' && (
             <Page title="More" about="Everything else in Stella.">
               <View style={{ gap: 10 }}>{MORE.map(({ screen: to, name, icon, about }) => (
@@ -124,7 +130,7 @@ export function App({ host }: { host: AppHost }) {
           <Approval assistant={assistant} onProblem={onProblem} />
         </View>
       </View>
-      {rail ? <View style={{ height: insets.bottom }} /> : <View role="tablist" style={{ flexDirection: 'row', paddingBottom: insets.bottom, borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.ground }}>{tabs}</View>}
+      {rail ? <View style={{ height: insets.bottom }} /> : !typing && <View role="tablist" style={{ flexDirection: 'row', paddingBottom: insets.bottom, borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.ground }}>{tabs}</View>}
       {chats && <Sheet title="Chats" onClose={() => setChats(false)}><Chats chat={chat} host={host} onOpen={() => { setScreen('chat'); setChats(false) }} onProblem={onProblem} /></Sheet>}
     </KeyboardAvoidingView>
   )

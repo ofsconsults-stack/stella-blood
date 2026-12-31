@@ -41,3 +41,4 @@
 .setting.slim { flex-wrap: nowrap; padding-block: 0; min-height: var(--touch); }
 .setting.slim > span:first-child { flex: 1 1 0; }
 .code { font: 600 clamp(1.4rem, 7vw, 1.9rem)/1.4 ui-monospace, 'Cascadia Mono', Consolas, monospace; letter-spacing: 0.06em; color: var(--violet); user-select: all; }
+.licences { display: grid; gap: var(--space-2, 0.5rem); margin: 0; padding: 0; list-style: none; max-height: 24rem; overflow-y: auto; overflow-wrap: anywhere; }

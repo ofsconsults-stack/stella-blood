@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { findUpdate, PARTS, VERSION, type Update } from '../../../shared/about.ts'
 import type { Appearance } from '../../../shared/design/theme.ts'
 import { sizeOf } from '../../../shared/models/library.ts'
 import type { Assistant } from '../../../shared/assistant.ts'
@@ -40,8 +41,35 @@ export function SettingsPage({ assistant, host, look, voice, onLook, onProblem }
       </section>
       <section aria-label="About">
         <h3>About</h3>
-        <p>Stella 0.1.0. The engine is llama.cpp (MIT). Voice uses tinyasr and tiny-tts (Apache 2.0) and Silero VAD (MIT). Icons are from Lucide (ISC). The font is Exo 2 (OFL).</p>
+        <About host={host} />
       </section>
     </Page>
+  )
+}
+
+function About({ host }: { host: Host }) {
+  const [update, setUpdate] = useState<Update | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [libraries, setLibraries] = useState<Record<string, string[]> | null>(null)
+  async function check() {
+    setBusy(true)
+    setUpdate(await findUpdate(host).catch((error: unknown) => ({ text: error instanceof Error ? error.message : String(error) })))
+    setBusy(false)
+  }
+  return (
+    <>
+      <div className="setting">
+        <span>Stella {VERSION}<br /><span className="hint" role="status">{update?.text ?? 'Stella looks for a new version only when you ask.'}</span></span>
+        {update?.page ? <button type="button" className="main-action fit" onClick={() => void host.openLink(update.page!)}>Open download page</button>
+          : <button type="button" className="secondary" disabled={busy} onClick={() => void check()}>{busy ? 'Looking…' : 'Check for updates'}</button>}
+      </div>
+      <details onToggle={(event) => { if (event.currentTarget.open) void import('../../../shared/licences.json').then((file) => setLibraries(file.default)) }}>
+        <summary>Licences</summary>
+        <ul className="licences">
+          {PARTS.map(([part, licence]) => <li key={part}>{part}: {licence}</li>)}
+          {libraries && Object.entries(libraries).map(([licence, names]) => <li key={licence}><strong>{licence}</strong><br />{names.join(', ')}</li>)}
+        </ul>
+      </details>
+    </>
   )
 }

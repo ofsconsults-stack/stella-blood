@@ -1,9 +1,9 @@
-# Keeps Cargo.lock in step with the Cargo.toml files, so that every build uses the same library versions.
+# Keeps Cargo.lock in step with the Cargo.toml files, so that every build uses the same library versions, and lists their licences.
 name: lock
 on:
   push:
     branches: [main]
-    paths: ["**/Cargo.toml", ".github/workflows/lock.yml"]
+    paths: ["**/Cargo.toml", "**/package-lock.json", "tools/licences.ts", ".github/workflows/lock.yml"]
   workflow_dispatch:
 
 permissions:
@@ -17,9 +17,11 @@ jobs:
       - uses: actions/checkout@v7
       - run: |
           bash tools/ci/explain.sh cargo metadata --format-version 1 --no-deps > /dev/null && bash tools/ci/explain.sh cargo update --workspace
-          git add Cargo.lock
+          cargo metadata --format-version 1 > "$RUNNER_TEMP/metadata.json"
+          node tools/licences.ts "$RUNNER_TEMP/metadata.json"
+          git add Cargo.lock shared/licences.json
           git diff --cached --quiet && exit 0
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Update Cargo.lock"
+          git commit -m "Update Cargo.lock and the list of licences"
           git push

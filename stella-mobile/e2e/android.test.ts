@@ -21,11 +21,17 @@ const words = (text: string | RegExp): AndroidSelector => ({ pkg: APP, text })
 const tap = (name: string | RegExp, timeout = 20_000) => device.tap({ ...named(name), enabled: true }, { timeout })
 const see = (text: string | RegExp, timeout = 20_000) => device.wait(words(text), { timeout })
 
+/** Moves a finger between two heights, as parts of the screen. The upper half is free even above a keyboard. */
+async function swipe(from: number, to: number) {
+  const [width, height] = /(\d+)x(\d+)\s*$/.exec(await shell('wm size'))!.slice(1).map(Number) as [number, number]
+  await shell(`input swipe ${width / 2 | 0} ${height * from | 0} ${width / 2 | 0} ${height * to | 0} 400`)
+}
+
 /** Buttons further down the page don't exist for the driver until they are on the screen. */
 async function find(name: string | RegExp, tries = 12) {
   for (let i = 0; i < tries; i++) {
     if (await device.wait(named(name), { timeout: 1500 }).then(() => true, () => false)) return
-    await device.input.swipe({ x: 300, y: 1300 }, [{ x: 300, y: 700 }], 20)
+    await swipe(0.5, 0.2)
   }
   throw new Error(`${name} is not on this page.`)
 }
@@ -113,6 +119,7 @@ test('a provider refuses a wrong key', async () => {
   await tap('Models')
   await tap('Cloud')
   await device.fill(named('Search providers'), 'groq')
+  await find('Connect Groq')
   await tap('Connect Groq')
   await device.fill(named('API key'), 'not-a-key')
   await tap('Connect')
@@ -156,8 +163,7 @@ test('a model is downloaded, loaded, and answers', async () => {
   await tap('This device')
   await find('Download Qwen3.5 0.8B')
   await tap('Download Qwen3.5 0.8B')
-  await device.input.swipe({ x: 300, y: 500 }, [{ x: 300, y: 1500 }], 5)
-  await device.input.swipe({ x: 300, y: 500 }, [{ x: 300, y: 1500 }], 5)
+  for (let i = 0; i < 5; i++) await swipe(0.2, 0.7)
   await tap('Pause')
   await tap('Go on')
   await tap('Load', 600_000)

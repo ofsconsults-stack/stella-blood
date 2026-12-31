@@ -136,19 +136,19 @@ function Welcome({ models, host, onModels, onIdea, onProblem }: { models: Assist
       {(!ready || !!opening) && <Words role="status" color="soft" style={center}>{opening ? 'Opening the model. The first time can take a minute.' : 'Starting'}</Words>}
       {ready && !opening && model && (
         <>
-          <Heading>What can I do for you?</Heading>
+          <Heading center>What can I do for you?</Heading>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10, maxWidth: 640 }}>{IDEAS.map((idea) => <Button key={idea} label={idea.trim()} onPress={() => onIdea(idea)} />)}</View>
         </>
       )}
       {ready && !opening && !model && (running ? (
         <>
-          <Heading>Getting your model</Heading>
+          <Heading center>Getting your model</Heading>
           <View style={{ width: '100%', maxWidth: 340 }}><Progress label="Download of your model" done={running.done} total={running.total} /></View>
           <Words color="soft" style={center}>{sizeOf(running.done)} of {sizeOf(running.total)}. Keep Stella open while it loads.</Words>
         </>
       ) : (
         <>
-          <Heading>Choose a model to start</Heading>
+          <Heading center>Choose a model to start</Heading>
           <Words color="soft" style={[center, { maxWidth: 460 }]}>A model writes Stella's answers. On this device it is free and private, and it works without internet once it is downloaded.</Words>
           <Button kind="main" icon="download" label={starting ? 'Starting…' : `Download ${pick.name} (${sizeOf(pick.size)})`} disabled={starting || memory === 0} onPress={get} />
           <Button icon="models" label="See all models" onPress={onModels} />

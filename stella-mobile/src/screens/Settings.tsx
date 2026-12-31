@@ -1,14 +1,18 @@
-import { useSyncExternalStore } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import { View } from 'react-native'
+import { findUpdate, PARTS, VERSION, type Update } from '../../../shared/about.ts'
 import type { Assistant } from '../../../shared/assistant.ts'
 import type { Appearance } from '../../../shared/design/theme.ts'
+import type { AppHost } from '../../../shared/host.ts'
+import licences from '../../../shared/licences.json'
 import { sizeOf } from '../../../shared/models/library.ts'
 import { useLook, type Look } from '../look.tsx'
 import type { Voice } from '../../../shared/voice/voice.ts'
-import { Choice, Confirm, Page, Section, Words } from '../parts/ui.tsx'
+import { More } from '../parts/Steps.tsx'
+import { Button, Choice, Confirm, Page, Section, Words } from '../parts/ui.tsx'
 import { VoiceSetup } from '../parts/VoiceBar.tsx'
 
-export function SettingsScreen({ assistant, voice, onBack, onProblem }: { assistant: Assistant; voice: Voice; onBack(): void; onProblem(error: unknown): void }) {
+export function SettingsScreen({ assistant, host, voice, onBack, onProblem }: { assistant: Assistant; host: AppHost; voice: Voice; onBack(): void; onProblem(error: unknown): void }) {
   const { look, change } = useLook()
   const { local } = assistant.models.state()
   useSyncExternalStore(voice.subscribe, voice.state)
@@ -29,7 +33,27 @@ export function SettingsScreen({ assistant, voice, onBack, onProblem }: { assist
         {fact('Keys', 'In the key store of this device')}
         <Words size={14} color="soft">Stella has no account and no server of its own. It goes online only for downloads, for skills that need it, and for the providers and servers that you add.</Words>
       </Section>
-      <Section title="About"><Words size={14} color="soft">Stella 0.1.0. The engine is llama.cpp (MIT). Voice uses tinyasr (Apache 2.0) and Silero VAD (MIT). Icons are from Lucide (ISC). The font is Exo 2 (OFL).</Words></Section>
+      <Section title="About"><About host={host} /></Section>
     </Page>
+  )
+}
+
+function About({ host }: { host: AppHost }) {
+  const [update, setUpdate] = useState<Update | null>(null)
+  const [busy, setBusy] = useState(false)
+  async function check() {
+    setBusy(true)
+    setUpdate(await findUpdate(host).catch((error: unknown) => ({ text: error instanceof Error ? error.message : String(error) })))
+    setBusy(false)
+  }
+  return (
+    <>
+      <View role="status"><Words strong>Stella {VERSION}</Words><Words size={14} color="soft">{update?.text ?? 'Stella looks for a new version only when you ask.'}</Words></View>
+      {update?.page ? <Button kind="main" label="Open download page" onPress={() => { void host.openLink(update.page!) }} /> : <Button label={busy ? 'Looking…' : 'Check for updates'} disabled={busy} onPress={() => { void check() }} />}
+      <More title="Licences">
+        {PARTS.map(([part, licence]) => <Words key={part} size={14}>{part}: {licence}</Words>)}
+        {Object.entries(licences as Record<string, string[]>).map(([licence, names]) => <View key={licence}><Words size={14} strong>{licence}</Words><Words size={14} color="soft">{names.join(', ')}</Words></View>)}
+      </More>
+    </>
   )
 }
