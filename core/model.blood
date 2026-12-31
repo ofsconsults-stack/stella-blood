@@ -1,0 +1,52 @@
+/// Reads what Stella needs to know about a model from its GGUF header.
+namespace stella_core
+
+pub const ENGINE_UPSTREAM: u32 = 0
+pub const ENGINE_K2: u32 = 1
+
+pub const MODEL_OK: u32 = 0
+pub const MODEL_NOT_GGUF: u32 = 1
+pub const MODEL_NO_ARCH: u32 = 2
+
+/// The exact architecture name. Matching on "contains k2" would also catch unrelated families.
+const K2_ARCH: str = "k2-horizon"
+
+@repr(C) @derive(Copy, Eq, Show)
+pub struct ModelInfo {
+    pub file_bytes: u64
+    /// Bytes of 16-bit KV cache that each token of context needs. An upper bound.
+    pub kv_bytes_per_token: u64
+    pub ctx_train: u32
+    pub is_k2: u32
+}
+
+priv fn arch_u32(buf: [u8], arch: str, key: str) -> u32 {
+    gguf.get_u32(buf, "${arch}.${key}") ?? 0
+}
+
+/// `file` is the whole model, normally memory-mapped. Only the pages of the header are read.
+pub fn inspect(file: [u8], mut out: ModelInfo) -> u32 {
+    out = ModelInfo { file_bytes: file.len(), kv_bytes_per_token: 0, ctx_train: 0, is_k2: 0 }
+    let info = gguf.inspect(file, file.len())
+    if !info.is_ok() { return MODEL_NOT_GGUF }
+    let arch = gguf.get_str(file, "general.architecture") ?? ""
+    if arch.is_empty() { return MODEL_NO_ARCH }
+
+    let layers = arch_u32(file, arch, "block_count").to_u64()
+    let width = arch_u32(file, arch, "embedding_length").to_u64()
+    let heads = arch_u32(file, arch, "attention.head_count").to_u64()
+    let kv_heads = arch_u32(file, arch, "attention.head_count_kv").to_u64()
+    // Reject absurd values instead of overflowing on a hostile file.
+    if layers <= 4096 && width <= 1_048_576 && heads <= 65_536 && kv_heads <= heads {
+        let full = layers * width * 4
+        out.kv_bytes_per_token = if heads > 0 && kv_heads > 0 { full * kv_heads / heads } else { full }
+    }
+    out.ctx_train = arch_u32(file, arch, "context_length")
+    out.is_k2 = if arch == K2_ARCH { 1 } else { 0 }
+    MODEL_OK
+}
+
+/// Both engines can run K2. The fork is preferred for it, but only when it is installed.
+pub fn route(info: ModelInfo, fork_installed: bool) -> u32 {
+    if info.is_k2 == 1 && fork_installed { ENGINE_K2 } else { ENGINE_UPSTREAM }
+}

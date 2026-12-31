@@ -1,0 +1,120 @@
+/// The C ABI. `core/engine/stella_engine.h` declares the engine side of it.
+namespace stella_core
+
+pub const STOP_END: u32 = 0
+pub const STOP_LIMIT: u32 = 1
+pub const STOP_SEQUENCE: u32 = 2
+pub const STOP_CANCELLED: u32 = 3
+pub const STOP_CONTEXT_FULL: u32 = 4
+pub const STOP_ERROR: u32 = 5
+
+/// What an engine's `next` returns instead of a length.
+const NEXT_END: i32 = -1
+const NEXT_CONTEXT_FULL: i32 = -2
+const NEXT_CANCELLED: i32 = -3
+
+const TOKEN_BYTES: u64 = 512
+
+@repr(C) @derive(Copy)
+pub struct GenParams {
+    pub max_tokens: u32
+    pub seed: u32
+    pub temperature: f32
+    pub top_p: f32
+    pub top_k: i32
+}
+
+/// Addresses of C functions. Each engine is its own shared library, so two builds of llama.cpp can
+/// be loaded side by side.
+@repr(C) @derive(Copy)
+pub struct Calls {
+    pub begin: u64
+    pub next: u64
+    pub show: u64
+}
+
+@repr(C) @derive(Copy, Eq, Show)
+pub struct GenStats {
+    pub prompt_tokens: u32
+    pub generated_tokens: u32
+    pub stop: u32
+    /// The engine's own error code when `stop` is `STOP_ERROR`.
+    pub error: i32
+}
+
+priv extern service Engine {
+    @indirect fn begin(f: u64, model: u64, prompt: [u8], params: GenParams) -> i32
+    @indirect fn next(f: u64, model: u64, mut out: [u8]) -> i32
+    @indirect fn show(f: u64, context: u64, text: [u8]) -> i32
+}
+
+@export("stella_core_abi")
+pub fn abi_version() -> u32 { 1 }
+
+@export("stella_inspect")
+pub fn export_inspect(file: [u8], mut out: ModelInfo) -> u32 { inspect(file, mut out) }
+
+@export("stella_route")
+pub fn export_route(info: ModelInfo, fork_installed: u32) -> u32 { route(info, fork_installed != 0) }
+
+@export("stella_plan_load")
+pub fn export_plan(info: ModelInfo, want_ctx: u32, free_bytes: u64, resident_bytes: u64, mut out: LoadPlan) {
+    out = plan_load(info, want_ctx, free_bytes, resident_bytes)
+}
+
+/// Runs one reply. `show` gets the text as it is generated and returns non-zero to cancel.
+/// Returns the reason the reply ended. One model must not be used by two threads at once.
+@export("stella_generate")
+pub fn generate(
+    calls: Calls,
+    model: u64,
+    prompt: [u8],
+    stops: [u8],
+    params: GenParams,
+    context: u64,
+    mut stats: GenStats,
+) -> u32 {
+    stats = GenStats { prompt_tokens: 0, generated_tokens: 0, stop: STOP_LIMIT, error: 0 }
+    provide { std.Unsafe } {
+        provide { Engine } {
+            let started = Engine.begin(calls.begin, model, prompt, params)
+            if started < 0 {
+                stats.error = started
+                stats.stop = if started == NEXT_CONTEXT_FULL { STOP_CONTEXT_FULL }
+                    else if started == NEXT_CANCELLED { STOP_CANCELLED }
+                    else { STOP_ERROR }
+                return stats.stop
+            }
+            stats.prompt_tokens = started.to_u32()
+            let token: Vec<u8> = Vec.filled(TOKEN_BYTES, 0)
+            let pending = Pending { bytes: [] }
+            let text: Vec<u8> = []
+            while stats.generated_tokens < params.max_tokens {
+                let n = Engine.next(calls.next, model, mut token)
+                if n < 0 || n.to_u64() > TOKEN_BYTES {
+                    stats.stop = if n == NEXT_END { STOP_END }
+                        else if n == NEXT_CONTEXT_FULL { STOP_CONTEXT_FULL }
+                        else if n == NEXT_CANCELLED { STOP_CANCELLED }
+                        else { STOP_ERROR }
+                    if stats.stop == STOP_ERROR { stats.error = n }
+                    break
+                }
+                stats.generated_tokens += 1
+                text.clear()
+                let stopped = pending.push(token[0..n.to_u64()], stops, mut text)
+                if text.len() > 0 && Engine.show(calls.show, context, text) != 0 {
+                    stats.stop = STOP_CANCELLED
+                    return stats.stop
+                }
+                if stopped {
+                    stats.stop = STOP_SEQUENCE
+                    return stats.stop
+                }
+            }
+            text.clear()
+            pending.finish(mut text)
+            if text.len() > 0 { let _ = Engine.show(calls.show, context, text) }
+        }
+    }
+    stats.stop
+}

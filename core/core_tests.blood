@@ -1,0 +1,152 @@
+namespace stella_core
+
+priv fn put_str(mut w: Vec<u8>, s: str) {
+    w.push_u64_le(s.len())
+    w.push_bytes(s)
+}
+
+priv fn put_u32(mut w: Vec<u8>, key: str, value: u32) {
+    put_str(mut w, key)
+    w.push_u32_le(4)
+    w.push_u32_le(value)
+}
+
+priv fn model_file(arch: str) -> Vec<u8> {
+    let w: Vec<u8> = []
+    w.push_u32_le(gguf.MAGIC_LE)
+    w.push_u32_le(3)
+    w.push_u64_le(0)
+    w.push_u64_le(6)
+    put_str(mut w, "general.architecture")
+    w.push_u32_le(8)
+    put_str(mut w, arch)
+    put_u32(mut w, "${arch}.block_count", 28)
+    put_u32(mut w, "${arch}.embedding_length", 1536)
+    put_u32(mut w, "${arch}.attention.head_count", 12)
+    put_u32(mut w, "${arch}.attention.head_count_kv", 2)
+    put_u32(mut w, "${arch}.context_length", 32768)
+    // The data section starts at the next multiple of 32, also when it is empty.
+    while w.len() % 32 != 0 { w.push(0) }
+    w
+}
+
+priv fn blank() -> ModelInfo {
+    ModelInfo { file_bytes: 0, kv_bytes_per_token: 0, ctx_train: 0, is_k2: 0 }
+}
+
+const GIB: u64 = 1_073_741_824
+
+priv fn small_model() -> ModelInfo {
+    ModelInfo { file_bytes: 700_000_000, kv_bytes_per_token: 28_672, ctx_train: 32768, is_k2: 0 }
+}
+
+test "a K2 Horizon file is recognised and sized" {
+    let info = blank()
+    assert inspect(model_file("k2-horizon"), mut info) == MODEL_OK
+    assert info.is_k2 == 1
+    assert info.ctx_train == 32768
+    assert info.kv_bytes_per_token == 28_672
+}
+
+test "other families that mention k2 are not K2 Horizon" {
+    let info = blank()
+    assert inspect(model_file("kimi-k2"), mut info) == MODEL_OK
+    assert info.is_k2 == 0
+    assert route(info, true) == ENGINE_UPSTREAM
+}
+
+test "a file that is not GGUF is refused, also when cut short" {
+    let info = blank()
+    assert inspect(b"not a model", mut info) == MODEL_NOT_GGUF
+    let whole = model_file("llama")
+    for n in 0..whole.len() {
+        assert inspect(whole[0..n], mut info) == MODEL_NOT_GGUF
+    }
+}
+
+test "K2 uses the fork only when it is installed" {
+    let k2 = ModelInfo { is_k2: 1, ..blank() }
+    assert route(k2, true) == ENGINE_K2
+    assert route(k2, false) == ENGINE_UPSTREAM
+}
+
+test "a model that fits loads as asked" {
+    let plan = plan_load(small_model(), 4096, 4 * GIB, GIB)
+    assert plan.action == PLAN_LOAD
+    assert plan.ctx == 4096
+}
+
+test "a full device evicts the other model before it shrinks the context" {
+    let plan = plan_load(small_model(), 4096, GIB / 2, GIB)
+    assert plan.action == PLAN_EVICT_THEN_LOAD
+    assert plan.ctx == 4096
+}
+
+test "a small device gets a smaller context" {
+    let plan = plan_load(small_model(), 32768, GIB + GIB / 4, 0)
+    assert plan.action == PLAN_LOAD
+    assert plan.ctx < 32768
+    assert plan.ctx >= 512
+}
+
+test "a model that can never fit is refused" {
+    assert plan_load(small_model(), 4096, GIB / 4, 0).action == PLAN_REFUSE
+}
+
+test "a plan never exceeds the memory there is" (seed: u64, mut random: std.Tape) {
+    let info = ModelInfo {
+        file_bytes: random.pick(20_000_000_000)
+        kv_bytes_per_token: random.pick(3_000_000)
+        ctx_train: random.pick(200_000).to_u32()
+        is_k2: 0
+    }
+    let free = random.pick(32_000_000_000)
+    let resident = random.pick(8_000_000_000)
+    let plan = plan_load(info, random.pick(200_000).to_u32(), free, resident)
+    let room = if plan.action == PLAN_LOAD { free }
+        else if plan.action == PLAN_EVICT_THEN_LOAD { free + resident }
+        else { std.u64.MAX }
+    assert plan.need_bytes <= room
+}
+
+test "an unfinished character waits for its last byte" {
+    let p = Pending { bytes: [] }
+    let out: Vec<u8> = []
+    assert !p.push([0xF0, 0x9F], [], mut out)
+    assert out.len() == 0
+    assert !p.push([0xA6, 0x9C, 0x21], [], mut out)
+    assert out.len() == 5
+}
+
+test "a stop sequence split over tokens is never shown" {
+    let p = Pending { bytes: [] }
+    let out: Vec<u8> = []
+    assert !p.push(b"Hello<|e", b"<|end|>", mut out)
+    assert out == b"Hello"
+    assert p.push(b"nd|> more", b"<|end|>", mut out)
+    assert out == b"Hello"
+}
+
+test "text that only looked like a stop sequence is shown in the end" {
+    let p = Pending { bytes: [] }
+    let out: Vec<u8> = []
+    assert !p.push(b"a <", b"<|end|>\0User:", mut out)
+    p.finish(mut out)
+    assert out == b"a <"
+}
+
+test "how the text is split into tokens does not change what is shown" (seed: u64, mut random: std.Tape) {
+    let text = "héllo <| wörld 🦜 fin<|end|> hidden"
+    let bytes = std.bytes.of_str(text)
+    let p = Pending { bytes: [] }
+    let out: Vec<u8> = []
+    let at = 0u64
+    let stopped = false
+    while at < bytes.len() && !stopped {
+        let n = std.num.min(1 + random.pick(6), bytes.len() - at)
+        stopped = p.push(bytes[at..at + n], b"<|end|>", mut out)
+        at += n
+    }
+    assert stopped
+    assert out == std.bytes.of_str("héllo <| wörld 🦜 fin")
+}

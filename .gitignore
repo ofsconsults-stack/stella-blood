@@ -1,0 +1,12 @@
+.blood/
+target/
+build/
+node_modules/
+dist/
+*.gguf
+*.dll
+*.so
+*.a
+*.exe
+.env
+vendor/

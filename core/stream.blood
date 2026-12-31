@@ -1,0 +1,72 @@
+/// Turns raw token bytes into text that is safe to show: whole UTF-8 characters, and never a part of
+/// a stop sequence.
+namespace stella_core
+
+@derive(Copy, Eq, Show)
+pub struct Cut {
+    /// How many bytes at the start of the buffer can be shown now.
+    pub ready: u64
+    /// A complete stop sequence starts at `ready`.
+    pub stopped: bool
+}
+
+/// The length of `buf` without an unfinished UTF-8 character at its end.
+pub fn whole_chars(buf: [u8]) -> u64 {
+    let n = buf.len()
+    let back = 1u64
+    while back <= 3 && back <= n {
+        let b = buf[n - back]
+        if b >= 0xC0 {
+            let size = if b >= 0xF0 { 4u64 } else if b >= 0xE0 { 3u64 } else { 2u64 }
+            return if size > back { n - back } else { n }
+        }
+        if b < 0x80 { return n }
+        back += 1
+    }
+    n
+}
+
+priv fn matches_at(buf: [u8], at: u64, stop: [u8]) -> bool {
+    let i = 0u64
+    while i < stop.len() && at + i < buf.len() {
+        if buf[at + i] != stop[i] { return false }
+        i += 1
+    }
+    true
+}
+
+/// `stops` holds the stop sequences, separated by a zero byte.
+pub fn cut(buf: [u8], stops: [u8]) -> Cut {
+    let hold = whole_chars(buf)
+    for at in 0..buf.len() {
+        let start = 0u64
+        for i in 0..stops.len() + 1 {
+            if i == stops.len() || stops[i] == 0 {
+                if i > start && matches_at(buf, at, stops[start..i]) {
+                    if at + (i - start) <= buf.len() { return Cut { ready: at, stopped: true } }
+                    hold = std.num.min(hold, at)
+                }
+                start = i + 1
+            }
+        }
+    }
+    Cut { ready: hold, stopped: false }
+}
+
+/// Text that has been generated but can't be shown yet.
+pub struct Pending { pub bytes: Vec<u8> }
+
+/// Adds a token's bytes and moves what can be shown to `out`. Returns true at a stop sequence.
+pub fn Pending.push(mut p: Pending, token: [u8], stops: [u8], mut out: Vec<u8>) -> bool {
+    p.bytes.push_bytes(token)
+    let c = cut(p.bytes, stops)
+    out.push_bytes(p.bytes[0..c.ready])
+    p.bytes = if c.stopped { [] } else { p.bytes.slice(c.ready, p.bytes.len()) }
+    c.stopped
+}
+
+/// The model is done, so text held back for a possible stop sequence is shown after all.
+pub fn Pending.finish(mut p: Pending, mut out: Vec<u8>) {
+    out.push_bytes(p.bytes[0..whole_chars(p.bytes)])
+    p.bytes = []
+}

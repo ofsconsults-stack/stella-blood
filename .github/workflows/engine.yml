@@ -1,0 +1,105 @@
+# Phase 0: does the Blood core drive llama.cpp correctly, and what does it cost?
+name: engine
+on:
+  push:
+    paths: ["core/**", "tools/ci/**", ".github/workflows/engine.yml"]
+  pull_request:
+    paths: ["core/**", "tools/ci/**", ".github/workflows/engine.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  BLOOD_TOOLCHAIN: local
+
+jobs:
+  core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash tools/ci/get-blood.sh
+      - run: blood check && blood lint && blood test --engine vm
+        working-directory: core
+      - name: Property tests with many seeds
+        run: blood test --engine vm --seeds 500
+        working-directory: core
+
+  desktop:
+    needs: core
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+        engine: [upstream, k2]
+        include:
+          - { engine: upstream, repo: ggml-org/llama.cpp, ref: 10da8c463f735c7eaff904c6474e6cf38dccbe83 }
+          - { engine: k2, repo: MBZUAI-IFM/llama.cpp, ref: 42adf019f76013dac873b5b43950d54d5ab27216 }
+          - { os: ubuntu-24.04, core: libstella_core.so, prefix: lib, ext: so }
+          - { os: windows-2025, core: stella_core.dll, prefix: "", ext: dll }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with: { repository: "${{ matrix.repo }}", ref: "${{ matrix.ref }}", path: vendor/llama.cpp }
+      - run: bash tools/ci/get-blood.sh
+      - name: Build the Blood core
+        working-directory: core
+        env: { BLOOD_CPU: x86-64-v3 }
+        run: mkdir -p ../build/out && blood build stella_core --release --emit cdylib --emit-header ../build/generated_core.h -o ../build/out/${{ matrix.core }}
+      - name: Build the engine
+        run: |
+          cmake -S core/engine -B build -DCMAKE_BUILD_TYPE=Release -DENGINE=${{ matrix.engine }} \
+            -DLLAMA_DIR="$(pwd -W 2>/dev/null || pwd)/vendor/llama.cpp"
+          cmake --build build --config Release --parallel 4 --target engine abi_test bench
+      - name: Test the C interface without a model
+        run: ./build/out/abi_test build/out/${{ matrix.core }}
+      - name: Small model
+        run: |
+          bash tools/ci/fetch.sh https://huggingface.co/ggml-org/tiny-llamas/resolve/main/stories15M-q4_0.gguf \
+            6151b1929d7f5aa3385d9ddef3393e55587c0a55de661562322bc51dfda93a04 vendor/small.gguf
+          ./build/out/bench build/out/${{ matrix.core }} build/out/${{ matrix.prefix }}stella_engine_${{ matrix.engine }}.${{ matrix.ext }} vendor/small.gguf 2 200 9 | tee small.json
+      - name: K2 Horizon
+        run: |
+          bash tools/ci/fetch.sh https://huggingface.co/IFM/K2-Horizon-0.9B-GGUF/resolve/main/K2-Horizon-1B-Q4_K_M.gguf \
+            78bff592aeba235c767c93a0bda5870d5a4a8dca21c2a2d502930dd3078c79f2 vendor/k2.gguf
+          ./build/out/bench build/out/${{ matrix.core }} build/out/${{ matrix.prefix }}stella_engine_${{ matrix.engine }}.${{ matrix.ext }} vendor/k2.gguf 2 64 3 | tee k2.json
+      - name: Report
+        run: |
+          { echo "### ${{ matrix.os }}, ${{ matrix.engine }}"; echo '```json'; cat small.json k2.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          python tools/ci/check_bench.py small.json k2.json
+
+  android:
+    needs: core
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { engine: upstream, repo: ggml-org/llama.cpp, ref: 10da8c463f735c7eaff904c6474e6cf38dccbe83 }
+          - { engine: k2, repo: MBZUAI-IFM/llama.cpp, ref: 42adf019f76013dac873b5b43950d54d5ab27216 }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with: { repository: "${{ matrix.repo }}", ref: "${{ matrix.ref }}", path: vendor/llama.cpp }
+      - run: bash tools/ci/get-blood.sh
+      - name: Build for arm64 phones
+        run: |
+          export ANDROID_NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
+          mkdir -p build/out
+          (cd core && blood build stella_core --release --emit cdylib --target android-arm64 -o ../build/out/libstella_core.so)
+          cmake -S core/engine -B build -DCMAKE_BUILD_TYPE=Release -DENGINE=${{ matrix.engine }} \
+            -DLLAMA_DIR="$PWD/vendor/llama.cpp" -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-28 -DANDROID_STL=c++_static \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake"
+          cmake --build build --parallel 4 --target engine abi_test bench
+          file build/out/*
+      # Hosted runners can't run arm64 Android, so `bench` still has to run on a phone.
+      - uses: actions/upload-artifact@v7
+        with: { name: "android-${{ matrix.engine }}", path: build/out, if-no-files-found: error }

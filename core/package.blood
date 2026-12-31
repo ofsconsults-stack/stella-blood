@@ -1,0 +1,10 @@
+/// `stella_core`: Stella's headless engine. The desktop and mobile hosts call it through the C ABI.
+/// It has no access to files, the network or the clock: hosts own I/O, keys and TLS.
+Package {
+    name: "stella_core"
+    toolchain: "0.0.28"
+    src: "."
+    caps: []
+    deps: [Dep { name: "gguf", source: .Blood }]
+    ffi: Ffi { symbols: ["stella_*", "@indirect"] }
+}

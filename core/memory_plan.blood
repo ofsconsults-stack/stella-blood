@@ -1,0 +1,48 @@
+/// Decides whether a model fits in memory, and what has to give if it doesn't.
+namespace stella_core
+
+pub const PLAN_LOAD: u32 = 0
+pub const PLAN_EVICT_THEN_LOAD: u32 = 1
+pub const PLAN_REFUSE: u32 = 2
+
+const MIB: u64 = 1_048_576
+/// Working buffers that llama.cpp allocates besides the weights and the KV cache.
+const OVERHEAD_BYTES: u64 = 192 * MIB
+const MIN_CTX: u32 = 512
+/// Larger inputs are treated as this size, which keeps the sums below from overflowing.
+const MAX_BYTES: u64 = 1_125_899_906_842_624
+const MAX_KV_PER_TOKEN: u64 = 1_073_741_824
+
+@repr(C) @derive(Copy, Eq, Show)
+pub struct LoadPlan {
+    pub need_bytes: u64
+    pub action: u32
+    pub ctx: u32
+}
+
+priv fn need(info: ModelInfo, ctx: u32) -> u64 {
+    let kv = std.num.min(info.kv_bytes_per_token, MAX_KV_PER_TOKEN) * ctx.to_u64()
+    std.num.min(info.file_bytes, MAX_BYTES) + kv + OVERHEAD_BYTES
+}
+
+/// `free_bytes` is what the system can give now. `resident_bytes` is what evicting the other engine's
+/// model would return. The order is: load as asked, evict the other model, then shrink the context.
+pub fn plan_load(info: ModelInfo, want_ctx: u32, free_bytes: u64, resident_bytes: u64) -> LoadPlan {
+    let cap = if info.ctx_train > 0 { std.num.min(want_ctx, info.ctx_train) } else { want_ctx }
+    let ctx = std.num.max(cap, std.num.min(MIN_CTX, std.num.max(info.ctx_train, 1)))
+    let free = std.num.min(free_bytes, MAX_BYTES)
+    // An eighth stays free, so that loading a model does not push the system into swapping.
+    let now = free - free / 8
+    if need(info, ctx) <= now {
+        return LoadPlan { need_bytes: need(info, ctx), action: PLAN_LOAD, ctx }
+    }
+    let both = free + std.num.min(resident_bytes, MAX_BYTES)
+    let after = both - both / 8
+    let action = if resident_bytes > 0 { PLAN_EVICT_THEN_LOAD } else { PLAN_LOAD }
+    while true {
+        if need(info, ctx) <= after { return LoadPlan { need_bytes: need(info, ctx), action, ctx } }
+        if ctx / 2 < MIN_CTX { break }
+        ctx = ctx / 2
+    }
+    LoadPlan { need_bytes: need(info, ctx), action: PLAN_REFUSE, ctx }
+}
