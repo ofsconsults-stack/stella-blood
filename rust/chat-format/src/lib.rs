@@ -1,9 +1,10 @@
 //! Turns a chat into the text that the model expects, and its reply back into thoughts and answer.
 
-use minijinja::{Environment, Error, ErrorKind, context};
-use serde::{Deserialize, Serialize};
+use minijinja::syntax::SyntaxConfig;
+use minijinja::{Environment, Error, ErrorKind, Value, context};
+use serde::Deserialize;
 
-#[derive(Clone, Deserialize, Serialize)]
+#[derive(Clone, Deserialize)]
 pub struct Message {
     pub role: String,
     pub content: String,
@@ -26,12 +27,16 @@ pub fn render(template: &str, bos: &str, messages: &[Message], think_longer: boo
     // `generation` only marks text for training. It is not part of standard Jinja.
     let source = if template.is_empty() { CHATML.to_string() } else { without_generation_tags(template) };
     let mut env = Environment::new();
-    env.set_trim_blocks(true);
-    env.set_lstrip_blocks(true);
+    let syntax = SyntaxConfig::builder().trim_blocks(true).lstrip_blocks(true).build();
+    env.set_syntax(syntax.map_err(|error| error.to_string())?);
     env.set_unknown_method_callback(minijinja_contrib::pycompat::unknown_method_callback);
     env.add_function("raise_exception", |message: String| -> Result<String, Error> {
         Err(Error::new(ErrorKind::InvalidOperation, message))
     });
+    let messages: Vec<Value> = messages
+        .iter()
+        .map(|m| context! { role => m.role.as_str(), content => m.content.as_str(), reasoning_content => m.reasoning_content.as_str() })
+        .collect();
     let result = env.render_str(
         &source,
         context! {

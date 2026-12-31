@@ -38,7 +38,6 @@ jobs:
         working-directory: desktop
 
   windows:
-    needs: parts
     runs-on: windows-2025
     timeout-minutes: 75
     env: { BLOOD_TOOLCHAIN: local, BLOOD_CPU: x86-64-v3 }
