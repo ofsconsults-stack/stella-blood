@@ -1,6 +1,6 @@
 import * as DocumentPicker from 'expo-document-picker'
 import { useState, useSyncExternalStore } from 'react'
-import { View } from 'react-native'
+import { Keyboard, View } from 'react-native'
 import type { Hub } from '../../../shared/hub.ts'
 import type { FoundServer, ServerAddress } from '../../../shared/mcp/client.ts'
 import { More } from '../parts/Steps.tsx'
@@ -18,7 +18,7 @@ export function HubScreen({ hub, onBack, onProblem }: { hub: Hub; onBack(): void
   const [busy, setBusy] = useState('')
   const run = (what: string, work: () => Promise<unknown>) => { setBusy(what); work().catch(onProblem).finally(() => setBusy('')) }
   const add = (server: FoundServer, given: Record<string, string>) => run(`Adding ${server.name}`, async () => { if (await hub.addServer(server.name, server.server, given)) setAdding(null) })
-  const look = () => { if (search.trim()) run('Searching', async () => { setFound(await hub.search(search.trim())) }) }
+  const look = () => { if (search.trim()) { Keyboard.dismiss(); run('Searching', async () => { setFound(await hub.search(search.trim())) }) } }
   const pickPlugin = () => run('', async () => {
     const { assets } = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, type: ['application/json', 'text/*'] })
     if (assets?.[0]) await hub.addPlugin(await (await fetch(assets[0].uri)).text())

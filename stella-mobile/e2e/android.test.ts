@@ -81,7 +81,7 @@ test.beforeEach(async ({}, { title }) => {
 })
 
 test.afterEach(async ({}, { status, title }) => {
-  if (status === 'passed' || !device) return
+  if (status === 'passed' || status === 'skipped' || !device) return
   await picture(`failed ${title}`.replace(/\W+/g, '-')).catch(() => {})
   const ask = (command: string) => shell(command).catch(String)
   // An app that has ended is explained in the list of crashes and in that of ended apps, which Android has since version 11.
@@ -144,8 +144,7 @@ test('a provider refuses a wrong key', async () => {
   await device.fill(named('API key'), 'not-a-key')
   await picture('4-key-above-the-keyboard')
   await tap('Connect')
-  await see(/key/i, 40_000)
-  await see(/refused this key/, 40_000)
+  await see(/did not accept your key/, 40_000)
   await picture('4-cloud')
   await tap('Close')
 })
@@ -162,7 +161,8 @@ test('servers are found in the public registry', async () => {
 test('all skills are listed', async () => {
   await go('Skills')
   await device.fill(named('Search skills'), 'weather')
-  await device.wait(named('Weather'))
+  await shell('input keyevent 4')
+  await find('Weather')
   await picture('6-skills')
 })
 

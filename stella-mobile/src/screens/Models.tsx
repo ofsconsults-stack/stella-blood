@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore } from 'react'
-import { View } from 'react-native'
+import { Keyboard, View } from 'react-native'
 import type { Assistant } from '../../../shared/assistant.ts'
 import type { AppHost, LocalModel } from '../../../shared/host.ts'
 import { best, fit, modelFiles, searchModels, sizeOf, suggestions, type Fit, type FoundModel, type ModelFile, type Recommended } from '../../../shared/models/library.ts'
@@ -213,6 +213,7 @@ function Connect({ provider: { id, name, about, keys }, models, host, onClose }:
   const [problem, setProblem] = useState('')
   const own = id === 'own'
   function connect() {
+    Keyboard.dismiss()
     setBusy(true)
     setProblem('')
     models.connect(id, { key: key.trim(), address: address.trim() }).then(onClose, (error) => { setProblem(textOf(error)); setBusy(false) })

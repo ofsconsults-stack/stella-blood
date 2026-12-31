@@ -88,8 +88,10 @@ export function Field({ label, hideLabel, problem, style, ...rest }: { label: st
   return (
     <View style={[styles.field, style as StyleProp<ViewStyle>]}>
       {!hideLabel && <Words size={14} strong>{label}</Words>}
-      <TextInput aria-label={label} placeholderTextColor={colors.soft} selectionColor={colors.violet} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} {...rest}
-        style={[styles.input, { color: colors.ink, fontSize: 16 * scale, backgroundColor: colors.raised, borderColor: problem ? colors.problem : focused ? colors.violet : colors.edge }, focused && styles.focused, rest.multiline && styles.lines]} />
+      <View style={[styles.box, { backgroundColor: colors.raised, borderColor: problem ? colors.problem : focused ? colors.violet : colors.edge }]}>
+        <TextInput aria-label={label} placeholderTextColor={colors.soft} selectionColor={colors.violet} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} {...rest}
+          style={[styles.input, { color: colors.ink, fontSize: 16 * scale }, focused && styles.focused, rest.multiline && styles.lines]} />
+      </View>
       {!!problem && <Words role="alert" size={14} color="problem">{problem}</Words>}
     </View>
   )
@@ -189,8 +191,9 @@ export const styles = StyleSheet.create({
   card: { borderWidth: 1, borderRadius: 16, padding: 16, gap: 10 },
   callout: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10 },
   field: { gap: 4 },
-  // The width of the border never changes: Android would drop the padding then.
-  input: { minHeight: TOUCH, borderWidth: 1.5, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, fontFamily: FONT.normal },
+  // The border is around the field: Android drops the padding of a field whose own border changes.
+  box: { borderWidth: 1.5, borderRadius: 12 },
+  input: { minHeight: TOUCH - 3, paddingHorizontal: 14, paddingVertical: 10, fontFamily: FONT.normal },
   lines: { minHeight: 84, textAlignVertical: 'top' },
   focused: { outlineWidth: 0 },
   choice: { flexDirection: 'row', flexWrap: 'wrap', alignSelf: 'flex-start', borderWidth: 1, borderRadius: 14, padding: 3, gap: 3 },
