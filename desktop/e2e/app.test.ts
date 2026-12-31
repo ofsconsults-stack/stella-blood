@@ -194,6 +194,8 @@ test('skills reach files, settings, the key store and this computer, but not mor
   expect(await native('close_program', { name: 'explorer' })).toEqual({ refused: expect.stringContaining('belongs to the system') })
   expect(await native('open_program', { name: 'notepad' })).toMatch(/notepad/i)
   await expect.poll(() => native('close_program', { name: 'notepad' }), { timeout: 20_000 }).toMatch(/notepad/i)
+  expect(await native('control', { what: 'volume', value: '30' })).toBe(true)
+  expect(await native('control', { what: 'volume', value: '999' })).toHaveProperty('refused')
   // A command that is not what it looks like is refused before anyone is asked.
   expect(await native('run_command', { command: 'echo \u202e hi' })).toEqual({ refused: expect.stringContaining('hidden signs') })
   expect(await native('plan_folder', { folder: 'C:/Windows' })).toHaveProperty('refused')
@@ -202,6 +204,16 @@ test('skills reach files, settings, the key store and this computer, but not mor
   // The key of the device link stays with the Rust side.
   expect(await call('setting', { scope: 'link', key: 'keys' })).toHaveProperty('refused')
   expect(await call('read_page', { url: 'https://example.com' })).toMatchObject({ text: expect.stringContaining('Example Domain') })
+})
+
+test('a PDF is read and goes with a question', async () => {
+  await page.getByRole('button', { name: 'New chat' }).click()
+  await page.getByLabel('Files to attach').setInputFiles('../rust/device/tests/hello.pdf')
+  await expect(page.getByRole('list', { name: 'Attached files' })).toContainText('hello.pdf')
+  notice('PDF', await ask('What does this file say first? Answer with its own words.'))
+  await expect(page.locator('.question').last()).toContainText('[With hello.pdf]')
+  await page.screenshot({ path: '../test-results/pdf.png' })
+  await page.getByRole('button', { name: 'New chat' }).click()
 })
 
 test('the device link turns on and shows a code', async () => {
