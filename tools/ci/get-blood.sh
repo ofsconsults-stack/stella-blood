@@ -6,6 +6,8 @@ base="https://github.com/anomalyco/blood/releases/download/v$version"
 case "$(uname -s)" in
   Linux) file=blood-$version-linux-x86_64.tar.gz
          sha=6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b ;;
+  Darwin) file=blood-$version-macos-arm64.tar.gz
+         sha=67037f4b13d6e8eacfd9f320dac2a02f9f6fe393263bed06d02ba281db2d9ee1 ;;
   MINGW*|MSYS*) file=blood-$version-windows-x86_64.zip
          sha=096ab95093b94792736121437f43f5eed7a240d14030196c126db79dd1f6aa0b ;;
   *) echo "unsupported system" >&2; exit 1 ;;

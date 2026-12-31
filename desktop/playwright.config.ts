@@ -8,7 +8,7 @@ export default defineConfig({
   use: { trace: 'retain-on-failure' },
   projects: [
     // The screen in a browser, with a pretend model. Set BROWSER_CHANNEL=msedge to use an installed browser.
-    { name: 'screen', testMatch: 'screen.test.ts', use: { baseURL: 'http://localhost:5173', channel: process.env.BROWSER_CHANNEL } },
+    { name: 'screen', testMatch: 'screen.test.ts', fullyParallel: true, use: { baseURL: 'http://localhost:5173', channel: process.env.BROWSER_CHANNEL } },
     // The real Windows app with a real model.
     { name: 'app', testMatch: 'app.test.ts', timeout: 240_000, use: { actionTimeout: 15_000, trace: 'off' } },
   ],

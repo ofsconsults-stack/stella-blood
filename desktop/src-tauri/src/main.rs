@@ -19,7 +19,15 @@ fn main() {
             let store = std::fs::create_dir_all(&data)
                 .map_err(|error| format!("Stella could not create the folder for your chats: {error}"))
                 .and_then(|()| Store::open(&data.join("stella.db")));
-            app.manage(Chat::new(folder, store));
+            let chat = Chat::new(folder, store);
+            // `stella --check model.gguf` answers one question without a window, to test an installation.
+            let mut arguments = std::env::args_os().skip(1);
+            if arguments.next().is_some_and(|first| first == "--check") {
+                let result = chat.check(&std::path::PathBuf::from(arguments.next().unwrap_or_default()));
+                println!("{}", result.as_ref().unwrap_or_else(|error| error));
+                std::process::exit(result.is_err() as i32);
+            }
+            app.manage(chat);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

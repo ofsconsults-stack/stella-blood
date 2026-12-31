@@ -17,8 +17,9 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
-    "icon": ["icons/icon.ico", "icons/icon.png"],
+    "targets": "all",
+    "macOS": { "minimumSystemVersion": "15.0" },
+    "icon": ["icons/icon.ico", "icons/icon.png", "icons/icon.icns"],
     "resources": { "engines/*": "engines/" }
   }
 }

@@ -127,7 +127,8 @@ impl Inner {
             let mut splitter = Splitter::new(&text);
             let (mut thought, mut answer) = (String::new(), String::new());
             let mut show = |part, text: &str| {
-                if part == Part::Thought { &mut thought } else { &mut answer }.push_str(text);
+                let saved = if part == Part::Thought { &mut thought } else { &mut answer };
+                saved.push_str(text);
                 let text = text.to_string();
                 let event = if part == Part::Thought { Event::Thought { text } } else { Event::Answer { text } };
                 if events.send(event).is_err() {
@@ -183,6 +184,14 @@ impl Chat {
     pub fn new(engines: PathBuf, store: Result<Store, String>) -> Chat {
         let store = store.map(Mutex::new);
         Chat(Arc::new(Inner { engines, store, model: Mutex::new(None), canceller: Mutex::new(None), stop: AtomicBool::new(false) }))
+    }
+
+    /// Opens a model and answers one question, without saving anything.
+    pub fn check(&self, model: &Path) -> Result<String, String> {
+        let view = self.0.open(model)?;
+        let messages = stella_store::messages(&Store::in_memory()?, None, "What is the capital of France?")?;
+        let reply = self.0.reply(messages, false, &Channel::new(|_| Ok(())))?;
+        Ok(format!("{} answered: {}", view.name, reply.answer.trim()))
     }
 
     /// Runs short work on the user's chats and memories.

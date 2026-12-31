@@ -1,5 +1,7 @@
 # Builds one engine library from one checkout of llama.cpp, plus the test and the benchmark.
 cmake_minimum_required(VERSION 3.22)
+# The oldest macOS that Blood supports.
+set(CMAKE_OSX_DEPLOYMENT_TARGET "15.0" CACHE STRING "")
 project(stella_engine LANGUAGES C CXX)
 
 set(LLAMA_DIR "" CACHE PATH "Checkout of llama.cpp. Leave empty to build only the test and the benchmark")
@@ -24,13 +26,17 @@ if(LLAMA_DIR)
     # The library must run on other machines than the one that builds it.
     set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
     set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
+    # The app runs models on the processor for now.
+    set(GGML_METAL OFF CACHE BOOL "" FORCE)
     add_subdirectory("${LLAMA_DIR}" llama EXCLUDE_FROM_ALL)
 
     add_library(engine SHARED bridge.cpp)
     set_target_properties(engine PROPERTIES OUTPUT_NAME "stella_engine_${ENGINE}" CXX_VISIBILITY_PRESET hidden)
     target_compile_definitions(engine PRIVATE STELLA_ENGINE_NAME="${ENGINE}")
     target_link_libraries(engine PRIVATE llama)
-    if(NOT MSVC)
+    if(APPLE)
+        target_link_options(engine PRIVATE -Wl,-exported_symbol,_stella_engine_get)
+    elseif(NOT MSVC)
         # Two llama.cpp builds share symbol names. Hide them, and bind each library to its own.
         target_link_options(engine PRIVATE -Wl,--exclude-libs,ALL -Wl,-Bsymbolic)
     endif()

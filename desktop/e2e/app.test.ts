@@ -21,10 +21,10 @@ function explain(output: string) {
   console.log(process.env.CI ? `\n::error title=Why the app was not reached::${report.slice(0, 3500).replaceAll('%', '%25').replaceAll('\r', '').replaceAll('\n', '%0A')}` : report)
 }
 
-test.beforeAll(async () => {
-  test.setTimeout(150_000)
+/** Starts the app and connects to its window. */
+async function launch(...args: string[]) {
   let output = ''
-  app = spawn(STELLA_EXE!, [STELLA_MODEL!], {
+  app = spawn(STELLA_EXE!, args, {
     stdio: ['ignore', 'pipe', 'pipe'],
     env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}` },
   })
@@ -36,6 +36,21 @@ test.beforeAll(async () => {
     await expect(page.getByRole('heading', { name: 'Stella', exact: true })).toBeVisible()
   }).toPass({ timeout: 60_000 })
   await connected.catch((error) => { explain(output); throw error })
+}
+
+/** Closes the window as a user would, and waits until its web view has let go of the port. */
+async function quit() {
+  const ended = new Promise((resolve) => app.once('exit', resolve))
+  spawnSync('taskkill', ['/PID', String(app.pid)])
+  await ended
+  await expect(async () => {
+    await expect(fetch(`http://127.0.0.1:${PORT}/json/version`)).rejects.toThrow()
+  }).toPass({ timeout: 30_000 })
+}
+
+test.beforeAll(async () => {
+  test.setTimeout(150_000)
+  await launch(STELLA_MODEL!)
 })
 
 test.afterAll(async () => {
@@ -106,4 +121,43 @@ test('a long reply arrives whole', async () => {
   const numbers = (answer.match(/\d+/g) ?? []).map(Number)
   const run = Array.from({ length: 100 }, (_, i) => i + 1).join()
   expect(numbers.join()).toContain(run)
+})
+
+test('a model can be picked in the file window of Windows', async () => {
+  const button = page.getByTitle('Open another model')
+  const name = await button.innerText()
+  await button.click()
+  await expect(button).toHaveText('Opening…')
+  const typed = spawnSync('powershell', ['-NoProfile', '-Command', `
+    $shell = New-Object -ComObject WScript.Shell
+    foreach ($i in 1..40) { if ($shell.AppActivate('Open a model')) { break }; Start-Sleep -Milliseconds 500 }
+    Start-Sleep -Seconds 1
+    $shell.SendKeys($env:STELLA_MODEL)
+    Start-Sleep -Milliseconds 500
+    $shell.SendKeys('{ENTER}')`], { encoding: 'utf8', timeout: 60_000 })
+  expect(typed.stderr).toBe('')
+  await expect(button).toHaveText(name, { timeout: 90_000 })
+  expect(await ask('What is the capital of Spain? Answer in one short sentence.')).toContain('Madrid')
+})
+
+test('chats, memories and the last model survive a restart', async () => {
+  test.setTimeout(360_000)
+  await page.getByRole('button', { name: 'New chat' }).click()
+  await ask('My name is Zebulon.')
+  await expect(page.locator('.learned')).toContainText('My name is Zebulon')
+  await quit()
+
+  // Without a model on the command line, the app opens the one that was picked last.
+  await launch()
+  await expect(box()).toBeVisible({ timeout: 120_000 })
+  const chats = page.getByRole('navigation', { name: 'Chats' })
+  await chats.getByLabel('Search chats').fill('capital france')
+  await chats.getByRole('button', { name: /^What is the capital of France/ }).click()
+  await expect(page.locator('.answer').first()).toContainText('Paris')
+
+  await page.getByRole('button', { name: 'New chat' }).click()
+  const answer = await ask('What is my name?')
+  notice('Memory', `asked for the name after a restart: "${answer}"`)
+  expect(answer).toContain('Zebulon')
+  await page.screenshot({ path: '../test-results/after-restart.png' })
 })
