@@ -101,6 +101,36 @@ jobs:
             -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake"
           cmake --build build --parallel 4 --target engine abi_test bench
           file build/out/*
-      # Hosted runners can't run arm64 Android, so `bench` still has to run on a phone.
       - uses: actions/upload-artifact@v7
         with: { name: "android-${{ matrix.engine }}", path: build/out, if-no-files-found: error }
+
+  android-emulator:
+    needs: android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [upstream, k2]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: "android-${{ matrix.engine }}", path: libs }
+      - name: Get a small model
+        run: |
+          bash tools/ci/fetch.sh https://huggingface.co/ggml-org/tiny-llamas/resolve/main/stories15M-q4_0.gguf \
+            6151b1929d7f5aa3385d9ddef3393e55587c0a55de661562322bc51dfda93a04 vendor/small.gguf
+      - name: Let the emulator use hardware virtualization
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      # Only images with Google APIs can run arm64 code on these x86 machines.
+      - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash tools/ci/android-emulator.sh libs ${{ matrix.engine }} vendor/small.gguf
