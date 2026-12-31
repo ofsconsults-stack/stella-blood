@@ -109,6 +109,11 @@ impl Phone {
         self.receiver.lock().ok()?.recv().ok()
     }
 
+    /// Sound from the microphone, with 16,000 samples of 16 bits per second.
+    pub fn hear(&self, sound: &[i16]) {
+        self.app.hear(sound.iter().map(|sample| f32::from(*sample) / 32768.0).collect());
+    }
+
     async fn run(&self, command: PhoneCommand, show: Show) -> Result<Value, String> {
         match command {
             PhoneCommand::ImportModel { path, name } => {
@@ -143,7 +148,8 @@ mod android {
     use super::PHONE;
     use jni::EnvUnowned;
     use jni::errors::{Result, ThrowRuntimeExAndDefault};
-    use jni::objects::{JByteArray, JObject};
+    use jni::objects::{JByteArray, JObject, JShortArray};
+    use jni::sys::jint;
 
     #[unsafe(no_mangle)]
     pub extern "system" fn Java_app_stella_core_Native_start<'a>(mut env: EnvUnowned<'a>, _this: JObject<'a>, folders: JByteArray<'a>) -> JByteArray<'a> {
@@ -160,6 +166,19 @@ mod android {
             let letter = env.convert_byte_array(&letter)?;
             if let Some(Ok(phone)) = PHONE.get() {
                 phone.send(&letter);
+            }
+            Ok(())
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_app_stella_core_Native_hear<'a>(mut env: EnvUnowned<'a>, _this: JObject<'a>, sound: JShortArray<'a>, length: jint) {
+        env.with_env(|env| -> Result<_> {
+            let mut samples = vec![0i16; usize::try_from(length).unwrap_or(0)];
+            sound.get_region(env, 0, &mut samples)?;
+            if let Some(Ok(phone)) = PHONE.get() {
+                phone.hear(&samples);
             }
             Ok(())
         })

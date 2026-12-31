@@ -123,6 +123,23 @@ fn upstream(folder: &Path) -> &'static str {
     if able && folder.join(library_filename(FAST)).exists() { FAST } else { "stella_engine_upstream" }
 }
 
+#[repr(C)]
+#[derive(Default)]
+struct Turn {
+    state: u32,
+    speech_ms: u32,
+    silence_ms: u32,
+    sentence: u32,
+}
+
+/// The rules of `core/turns.blood` for one conversation.
+pub fn turns(folder: &Path) -> Result<stella_voice::Turn, String> {
+    let step: unsafe extern "C" fn(*mut Turn, u32, f32, u32) -> u32 = function(load(folder, "stella_core")?, "stella_turn_step")?;
+    let mut turn = Turn::default();
+    // SAFETY: the core only changes the turn it is given.
+    Ok(Box::new(move |event, value, ms| unsafe { step(&mut turn, event, value, ms) }))
+}
+
 impl Core {
     fn load(folder: &Path) -> Result<Core, String> {
         let library = load(folder, "stella_core")?;

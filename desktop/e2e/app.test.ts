@@ -229,8 +229,8 @@ test('a model is downloaded, used and deleted', async () => {
   await mine.getByRole('button', { name: /^Delete/ }).click()
   await mine.getByRole('button', { name: 'Delete for good' }).click()
   await expect(mine).toHaveCount(0)
-  await page.getByRole('listitem', { name: 'k2' }).getByRole('button', { name: 'Load' }).click()
-  await expect(page.getByRole('listitem', { name: 'k2' })).toContainText('In use', { timeout: 90_000 })
+  await page.getByRole('listitem', { name: 'k2', exact: true }).getByRole('button', { name: 'Load', exact: true }).click()
+  await expect(page.getByRole('listitem', { name: 'k2', exact: true })).toContainText('In use', { timeout: 90_000 })
 })
 
 test('a model can be picked in the file window of Windows', async () => {

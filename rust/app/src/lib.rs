@@ -13,6 +13,7 @@ pub use cloud::{Access, CloudModel, Question};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -20,6 +21,7 @@ use stella_device::files::Folder;
 use stella_device::mcp::{Connection, Keys, Server};
 use stella_device::{download, lan, system, web};
 use stella_store::{Fact, Store};
+use stella_voice::Voice;
 
 /// Gets the parts of a reply while it is written. Returns false if nobody listens any more.
 pub type Show = Arc<dyn Fn(Value) -> bool + Send + Sync>;
@@ -28,6 +30,8 @@ pub type Show = Arc<dyn Fn(Value) -> bool + Send + Sync>;
 const SERVERS: &str = "mcp";
 /// Models that stay where the user keeps them. The keys are paths, and only a file window adds them.
 const OUTSIDE: &str = "models";
+/// The name of the download of the files for voice.
+const VOICE: &str = "voice";
 
 pub struct Places {
     /// The folder with the Blood core and the engines.
@@ -45,6 +49,7 @@ struct Inner {
     /// The downloads that run now, and what stops them.
     downloads: Mutex<HashMap<String, Arc<AtomicBool>>>,
     places: Places,
+    voice: Voice,
 }
 
 #[derive(Clone)]
@@ -95,6 +100,19 @@ pub enum Command {
     /// Goes on where an earlier download of the same file ended. False if it was stopped.
     Download { name: String, url: String, sha256: String },
     StopDownload { name: String },
+    /// The languages that Stella understands when they are spoken.
+    VoiceLanguages,
+    /// Like `Download`, for a language. Its name for `StopDownload` is "voice".
+    DownloadVoice { language: String },
+    DeleteVoice,
+    /// Holds a conversation until `StopListening`. The events are those of `stella_voice::Voice::listen`.
+    Listen { language: String, interrupt: bool },
+    StopListening,
+    /// Stella starts or ends speaking, so that it doesn't listen to itself.
+    Speaking { starts: bool },
+    /// Says a sentence in English. An event comes when the next one may follow, and the result when it was heard.
+    Say { text: String },
+    Hush,
 }
 
 #[derive(Serialize)]
@@ -272,7 +290,17 @@ impl Inner {
                 }
                 Ok(Value::Null)
             }
-            Download { .. } | LanTcp { .. } | LanBroadcast { .. } | ReadPage { .. } => unreachable!("`call` does these"),
+            VoiceLanguages => Ok(self.voice.languages().into()),
+            DeleteVoice => to_json(self.voice.delete()?),
+            Listen { language, interrupt } => {
+                let turns = engine::turns(&self.places.engines)?;
+                to_json(self.voice.listen(&language, interrupt, turns, |event| show(event))?)
+            }
+            StopListening => to_json(self.voice.end()),
+            Speaking { starts } => to_json(self.voice.speaking(starts)),
+            Say { text } => to_json(self.voice.say(&text, || drop(show(json!({"kind": "ready"}))))?),
+            Hush => to_json(self.voice.hush()),
+            Download { .. } | DownloadVoice { .. } | LanTcp { .. } | LanBroadcast { .. } | ReadPage { .. } => unreachable!("`call` does these"),
         }
     }
 }
@@ -284,7 +312,38 @@ impl App {
             .map_err(|error| format!("Stella could not create the folder for your chats: {error}"))
             .and_then(|()| Store::open(&places.data.join("stella.db")))
             .map(Mutex::new);
-        App(Arc::new(Inner { chat: Chat::new(places.engines.clone()), store, servers: Mutex::default(), downloads: Mutex::default(), places }))
+        let voice = Voice::new(places.data.join("voice"));
+        App(Arc::new(Inner { chat: Chat::new(places.engines.clone()), store, servers: Mutex::default(), downloads: Mutex::default(), places, voice }))
+    }
+
+    /// Sound from the microphone of a phone, while a `Listen` runs. 16,000 samples per second.
+    pub fn hear(&self, sound: Vec<f32>) {
+        self.0.voice.hear(sound);
+    }
+
+    /// Registers a download, so that it can be stopped and does not start twice.
+    fn begin_download(&self, name: &str) -> Result<Arc<AtomicBool>, String> {
+        let stop = Arc::new(AtomicBool::new(false));
+        match lock(&self.0.downloads).entry(name.to_string()) {
+            Entry::Occupied(_) => Err("This is already being downloaded.".into()),
+            Entry::Vacant(place) => Ok(place.insert(stop).clone()),
+        }
+    }
+
+    async fn download_voice(&self, language: &str, show: &Show, stop: &AtomicBool) -> Result<bool, String> {
+        let missing = self.0.voice.missing(language)?;
+        let total: u64 = missing.iter().map(|(part, _)| part.size).sum();
+        let mut before = 0;
+        for (part, file) in missing {
+            let progress = |done: u64, _: u64| show(json!({"done": before + done, "total": total})) && !stop.load(Ordering::SeqCst);
+            // A file that was not unpacked yet is there already.
+            if !file.exists() && !download::file(part.url, part.sha256, &file, progress).await? {
+                return Ok(false);
+            }
+            self.blocking(move |inner| inner.voice.unpack(part, &file)).await?;
+            before += part.size;
+        }
+        Ok(true)
     }
 
     async fn blocking<T: Send + 'static>(&self, work: impl FnOnce(&Inner) -> Result<T, String> + Send + 'static) -> Result<T, String> {
@@ -306,13 +365,16 @@ impl App {
                 if !url.starts_with("https://huggingface.co/") {
                     return Err("Models come from huggingface.co.".into());
                 }
-                let stop = Arc::new(AtomicBool::new(false));
-                if lock(&self.0.downloads).insert(name.clone(), stop.clone()).is_some() {
-                    return Err("This model is already being downloaded.".into());
-                }
+                let stop = self.begin_download(&name)?;
                 let progress = move |done: u64, total: u64| show(json!({"done": done, "total": total})) && !stop.load(Ordering::SeqCst);
                 let whole = download::file(&url, &sha256, &file, progress).await;
                 lock(&self.0.downloads).remove(&name);
+                whole.map(Value::Bool)
+            }
+            Command::DownloadVoice { language } => {
+                let stop = self.begin_download(VOICE)?;
+                let whole = self.download_voice(&language, &show, &stop).await;
+                lock(&self.0.downloads).remove(VOICE);
                 whole.map(Value::Bool)
             }
             command => self.blocking(move |inner| inner.run(command, &show)).await,

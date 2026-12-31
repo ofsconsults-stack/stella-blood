@@ -1,0 +1,18 @@
+[package]
+name = "stella-voice"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+flate2 = "1.1"
+serde_json = "1"
+# The package with this name on crates.io is another one, with another licence.
+tinyasr = { git = "https://github.com/dkaraush/tinyasr", rev = "c2e03f26442ab2e4b9e14c3919a85eede2f86d84" }
+
+# Phones record, play and speak with their own tools.
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+base64 = "0.22"
+cpal = "0.18"
+rten = { version = "0.28", default-features = false, features = ["onnx_format", "contrib", "random"] }
+rten-tensor = "0.28"
