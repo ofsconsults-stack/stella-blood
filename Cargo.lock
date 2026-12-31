@@ -3811,6 +3811,7 @@ dependencies = [
  "chat-format",
  "libloading",
  "memmap2",
+ "reqwest 0.13.6",
  "serde",
  "serde_json",
  "stella-device",
