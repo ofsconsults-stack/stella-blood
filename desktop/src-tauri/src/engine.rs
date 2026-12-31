@@ -1,0 +1,279 @@
+//! Loads the Blood core and the llama.cpp engines. The types mirror `core/engine/stella_core.h` and
+//! `core/engine/stella_engine.h`; the version numbers guard against using a library that differs.
+
+use libloading::{Library, library_filename};
+use std::ffi::{CStr, CString, c_char};
+use std::fs::File;
+use std::path::Path;
+
+const CORE_ABI: u32 = 2;
+const ENGINE_ABI: u32 = 2;
+
+pub const STOP_CANCELLED: u32 = 3;
+pub const STOP_CONTEXT_FULL: u32 = 4;
+pub const STOP_ERROR: u32 = 5;
+const PLAN_REFUSE: u32 = 2;
+
+#[repr(C)]
+#[derive(Default, Clone, Copy)]
+struct ModelInfo {
+    file_bytes: u64,
+    kv_bytes_per_token: u64,
+    ctx_train: u32,
+    is_k2: u32,
+}
+
+#[repr(C)]
+#[derive(Default)]
+struct LoadPlan {
+    need_bytes: u64,
+    action: u32,
+    ctx: u32,
+}
+
+#[repr(C)]
+pub struct GenParams {
+    pub max_tokens: u32,
+    pub seed: u32,
+    pub temperature: f32,
+    pub top_p: f32,
+    pub top_k: i32,
+}
+
+#[repr(C)]
+#[derive(Default)]
+pub struct GenStats {
+    pub prompt_tokens: u32,
+    pub generated_tokens: u32,
+    pub stop: u32,
+    pub error: i32,
+}
+
+#[repr(C)]
+struct Calls {
+    begin: u64,
+    next: u64,
+    show: u64,
+}
+
+type Begin = unsafe extern "C" fn(u64, *const u8, usize, *const GenParams) -> i32;
+type Next = unsafe extern "C" fn(u64, *mut u8, usize) -> i32;
+
+#[repr(C)]
+struct EngineTable {
+    abi: u32,
+    name: *const c_char,
+    open: unsafe extern "C" fn(*const c_char, u32, u32, i32) -> u64,
+    close: unsafe extern "C" fn(u64),
+    chat_template: unsafe extern "C" fn(u64) -> *const c_char,
+    bos: unsafe extern "C" fn(u64) -> *const c_char,
+    begin: Begin,
+    next: Next,
+    cancel: unsafe extern "C" fn(u64),
+}
+
+type Generate = unsafe extern "C" fn(
+    *const Calls,
+    u64,
+    *const u8,
+    usize,
+    *const u8,
+    usize,
+    *const GenParams,
+    u64,
+    *mut GenStats,
+) -> u32;
+
+struct Core {
+    inspect: unsafe extern "C" fn(*const u8, usize, *mut ModelInfo) -> u32,
+    route: unsafe extern "C" fn(*const ModelInfo, u32) -> u32,
+    plan_load: unsafe extern "C" fn(*const ModelInfo, u32, u64, u64, *mut LoadPlan),
+    generate: Generate,
+    last_trap: unsafe extern "C" fn() -> i32,
+}
+
+fn function<T: Copy>(library: &Library, name: &str) -> Result<T, String> {
+    // SAFETY: every caller asks for the type that the headers declare for this name.
+    unsafe { library.get::<T>(name.as_bytes()) }
+        .map(|symbol| *symbol)
+        .map_err(|_| format!("Stella's engine has no function \"{name}\". Reinstall Stella."))
+}
+
+/// Libraries stay loaded until the app ends, so function pointers from them stay valid.
+fn load(folder: &Path, name: &str) -> Result<&'static Library, String> {
+    let path = folder.join(library_filename(name));
+    // SAFETY: the libraries come with the app and have no unusual start-up code.
+    let library = unsafe { Library::new(&path) }
+        .map_err(|error| format!("Stella's engine could not be loaded from {}: {error}", path.display()))?;
+    Ok(Box::leak(Box::new(library)))
+}
+
+impl Core {
+    fn load(folder: &Path) -> Result<Core, String> {
+        let library = load(folder, "stella_core")?;
+        let abi: unsafe extern "C" fn() -> u32 = function(library, "stella_core_abi")?;
+        // SAFETY: takes no arguments.
+        if unsafe { abi() } != CORE_ABI {
+            return Err("Stella's engine is from another version. Reinstall Stella.".into());
+        }
+        Ok(Core {
+            inspect: function(library, "stella_inspect")?,
+            route: function(library, "stella_route")?,
+            plan_load: function(library, "stella_plan_load")?,
+            generate: function(library, "stella_generate")?,
+            last_trap: function(library, "blood_last_trap_code")?,
+        })
+    }
+
+    /// Must follow every call into the core on the same thread.
+    fn check(&self) -> Result<(), String> {
+        // SAFETY: takes no arguments.
+        match unsafe { (self.last_trap)() } {
+            0 => Ok(()),
+            code => Err(format!("Stella's engine failed with code {code}.")),
+        }
+    }
+}
+
+/// Stops a reply from another thread.
+#[derive(Clone, Copy)]
+pub struct Canceller {
+    cancel: unsafe extern "C" fn(u64),
+    handle: u64,
+}
+
+impl Canceller {
+    /// The model must still be open.
+    pub fn cancel(&self) {
+        // SAFETY: the engine allows this call from any thread while the model is open.
+        unsafe { (self.cancel)(self.handle) }
+    }
+}
+
+pub struct Model {
+    core: Core,
+    engine: &'static EngineTable,
+    handle: u64,
+    pub ctx: u32,
+    pub template: String,
+    pub bos: String,
+}
+
+fn text(pointer: *const c_char) -> String {
+    if pointer.is_null() {
+        return String::new();
+    }
+    // SAFETY: the engine returns text that ends with a zero byte and lives as long as the model.
+    unsafe { CStr::from_ptr(pointer) }.to_string_lossy().into_owned()
+}
+
+impl Model {
+    pub fn open(folder: &Path, path: &Path, want_ctx: u32) -> Result<Model, String> {
+        let core = Core::load(folder)?;
+        let file = File::open(path).map_err(|error| format!("The model could not be opened: {error}"))?;
+        let mut info = ModelInfo::default();
+        {
+            // SAFETY: the map is only read, and dropped before this block ends.
+            let map = unsafe { memmap2::Mmap::map(&file) }
+                .map_err(|error| format!("The model could not be read: {error}"))?;
+            // SAFETY: the pointer and length describe the map, and `info` has the declared layout.
+            let status = unsafe { (core.inspect)(map.as_ptr(), map.len(), &mut info) };
+            core.check()?;
+            if status != 0 {
+                return Err("This file is not a complete GGUF model.".into());
+            }
+        }
+
+        let fork = folder.join(library_filename("stella_engine_k2")).exists();
+        // SAFETY: `info` has the declared layout.
+        let use_fork = unsafe { (core.route)(&info, fork as u32) } == 1;
+        core.check()?;
+
+        let mut system = sysinfo::System::new();
+        system.refresh_memory();
+        let free = system.available_memory();
+        let mut plan = LoadPlan::default();
+        // SAFETY: both structs have the declared layouts.
+        unsafe { (core.plan_load)(&info, want_ctx, free, 0, &mut plan) };
+        core.check()?;
+        if plan.action == PLAN_REFUSE {
+            let gib = |bytes: u64| bytes as f64 / 1_073_741_824.0;
+            return Err(format!(
+                "This model needs {:.1} GB of free memory, and there is {:.1} GB. Close other apps or choose a smaller model.",
+                gib(plan.need_bytes),
+                gib(free),
+            ));
+        }
+
+        let library = load(folder, if use_fork { "stella_engine_k2" } else { "stella_engine_upstream" })?;
+        let get: unsafe extern "C" fn() -> *const EngineTable = function(library, "stella_engine_get")?;
+        // SAFETY: the table is a constant in a library that stays loaded.
+        let engine = unsafe { &*get() };
+        if engine.abi != ENGINE_ABI {
+            return Err("Stella's engine is from another version. Reinstall Stella.".into());
+        }
+        let c_path = path.to_str().and_then(|p| CString::new(p).ok()).ok_or("The model's path has unusual characters.")?;
+        let threads = sysinfo::System::physical_core_count().unwrap_or(2).clamp(1, 16) as u32;
+        // SAFETY: the path ends with a zero byte.
+        let handle = unsafe { (engine.open)(c_path.as_ptr(), plan.ctx, threads, 0) };
+        if handle == 0 {
+            return Err("llama.cpp could not load this model. It may be damaged, or of a kind that is too new.".into());
+        }
+        // SAFETY: the model is open.
+        let (template, bos) = unsafe { (text((engine.chat_template)(handle)), text((engine.bos)(handle))) };
+        Ok(Model { core, engine, handle, ctx: plan.ctx, template, bos })
+    }
+
+    pub fn canceller(&self) -> Canceller {
+        Canceller { cancel: self.engine.cancel, handle: self.handle }
+    }
+
+    /// Runs one reply. `show` gets whole characters and returns false to stop.
+    pub fn generate(
+        &mut self,
+        prompt: &str,
+        stops: &[&str],
+        params: &GenParams,
+        mut show: impl FnMut(&str) -> bool,
+    ) -> Result<GenStats, String> {
+        extern "C" fn trampoline(context: u64, bytes: *const u8, len: usize) -> i32 {
+            // SAFETY: `context` is the address of `show` below, which outlives the call to the core.
+            // The core passes a valid buffer.
+            let (show, bytes) = unsafe {
+                (&mut *(context as usize as *mut &mut dyn FnMut(&str) -> bool), std::slice::from_raw_parts(bytes, len))
+            };
+            !show(&String::from_utf8_lossy(bytes)) as i32
+        }
+        let mut show: &mut dyn FnMut(&str) -> bool = &mut show;
+        let calls = Calls {
+            begin: self.engine.begin as usize as u64,
+            next: self.engine.next as usize as u64,
+            show: trampoline as extern "C" fn(u64, *const u8, usize) -> i32 as usize as u64,
+        };
+        let stops = stops.join("\0");
+        let mut stats = GenStats::default();
+        // SAFETY: all pointers are valid for the whole call, and `&mut self` keeps other replies out.
+        unsafe {
+            (self.core.generate)(
+                &calls,
+                self.handle,
+                prompt.as_ptr(),
+                prompt.len(),
+                stops.as_ptr(),
+                stops.len(),
+                params,
+                &mut show as *mut &mut dyn FnMut(&str) -> bool as usize as u64,
+                &mut stats,
+            );
+        }
+        self.core.check()?;
+        Ok(stats)
+    }
+}
+
+impl Drop for Model {
+    fn drop(&mut self) {
+        // SAFETY: nothing uses the handle after this. `Chat` drops its canceller first.
+        unsafe { (self.engine.close)(self.handle) }
+    }
+}

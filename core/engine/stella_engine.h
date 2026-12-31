@@ -15,7 +15,7 @@
 extern "C" {
 #endif
 
-#define STELLA_ENGINE_ABI 1u
+#define STELLA_ENGINE_ABI 2u
 
 /* Results of `begin` and `next` below zero. */
 #define STELLA_END (-1)
@@ -38,7 +38,12 @@ typedef struct {
     /* `path` is UTF-8. Returns 0 on failure. */
     uint64_t (*open)(const char *path, uint32_t ctx, uint32_t threads, int32_t gpu_layers);
     void (*close)(uint64_t model);
-    /* Reads the prompt. Returns its length in tokens. */
+    /* The model's own Jinja template for chats, or "" if it has none. Valid until `close`. */
+    const char *(*chat_template)(uint64_t model);
+    /* The text of the token that starts every input, or "". Valid until `close`. */
+    const char *(*bos)(uint64_t model);
+    /* Reads the prompt. Returns its length in tokens. The part that is the same as in the last call
+     * is not read again, so a chat only costs its new messages. */
     int32_t (*begin)(uint64_t model, const uint8_t *prompt, size_t len, const stella_gen_params *params);
     /* Writes the bytes of the next token to `out` and returns how many. */
     int32_t (*next)(uint64_t model, uint8_t *out, size_t cap);

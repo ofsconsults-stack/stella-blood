@@ -7,7 +7,8 @@ headless engine written in Blood, in one process, with no local servers.
 |---|---|---|
 | `core/` | Blood engine: models, token streaming, voice turns, device link rules, paper trading | Phase 0 |
 | `core/engine/` | C bridge to llama.cpp, C interface test, benchmark | Phase 0 |
-| `desktop/` | Tauri app | Only the `smart_home` skill |
+| `desktop/` | Tauri app: `src/` is the screen, `src-tauri/` the Rust host, `skills/` the desktop skills | Chat works in development |
+| `rust/` | Rust libraries that desktop and mobile share | Chat formatting |
 | `trading/` | Price feeds for the trading lab | Stage 1 |
 | `stella-mobile/` | React Native app and its own mobile skills | Not started |
 | `contracts/` | Shared types. Later the database schema | Started |
@@ -63,3 +64,13 @@ npm ci
 npm test && npm run types
 npm run live   # reads real prices once
 ```
+
+## Work on the desktop screen
+
+```sh
+npm ci
+npm run dev -w desktop   # in a browser, with a pretend model
+npm run e2e -w desktop
+```
+
+The app itself needs Rust and the engine libraries. `.github/workflows/desktop.yml` builds and tests it on Windows.

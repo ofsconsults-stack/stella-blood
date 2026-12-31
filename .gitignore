@@ -10,3 +10,6 @@ dist/
 *.exe
 .env
 vendor/
+desktop/src-tauri/gen/
+test-results/
+playwright-report/

@@ -70,9 +70,10 @@ int main(int argc, char **argv) {
         const double blood_time = seconds() - start;
         core.check();
         if (stats.stop > STELLA_STOP_LIMIT) die("generation stopped with reason " + std::to_string(stats.stop));
-        if (stats.generated_tokens != direct_tokens || blood_text != direct_text) die("the two replies differ");
-        // The first round warms up the caches.
+        // The first round warms up the caches. Its prompt is also read in one piece, which can round
+        // differently from later rounds, where most of it is known already.
         if (round > 0) {
+            if (stats.generated_tokens != direct_tokens || blood_text != direct_text) die("the two replies differ");
             direct.push_back(direct_time);
             blood.push_back(blood_time);
         }

@@ -6,12 +6,15 @@
     "node": ">=24"
   },
   "scripts": {
-    "test": "node --test \"desktop/**/*.test.ts\" \"trading/**/*.test.ts\"",
+    "test": "node --test \"desktop/skills/**/*.test.ts\" \"trading/**/*.test.ts\"",
     "types": "tsc -p tsconfig.json",
     "live": "node trading/live-check.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
     "typescript": "^7.1.2"
-  }
+  },
+  "workspaces": [
+    "desktop"
+  ]
 }

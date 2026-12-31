@@ -23,7 +23,8 @@ struct Model {
     llama_context *ctx = nullptr;
     llama_sampler *sampler = nullptr;
     const llama_vocab *vocab = nullptr;
-    uint32_t used = 0;
+    /* What the context holds now. */
+    std::vector<llama_token> seen;
     llama_token last = 0;
     bool has_last = false;
     std::atomic<bool> cancelled{false};
@@ -42,13 +43,16 @@ void only_errors(ggml_log_level level, const char *text, void *) {
 }
 
 int32_t decode(Model *m, llama_token *tokens, int32_t n) {
-    if (m->used + static_cast<uint32_t>(n) > llama_n_ctx(m->ctx)) return STELLA_CONTEXT_FULL;
+    if (m->seen.size() + static_cast<size_t>(n) > llama_n_ctx(m->ctx)) return STELLA_CONTEXT_FULL;
     const int32_t result = llama_decode(m->ctx, llama_batch_get_one(tokens, n));
+    if (result == 0) {
+        m->seen.insert(m->seen.end(), tokens, tokens + n);
+        return m->cancelled ? STELLA_CANCELLED : 0;
+    }
+    // The context may hold a part of the batch now, so the next prompt starts afresh.
+    m->seen.clear();
     if (m->cancelled) return STELLA_CANCELLED;
-    if (result == 1) return STELLA_CONTEXT_FULL;
-    if (result != 0) return STELLA_FAILED;
-    m->used += static_cast<uint32_t>(n);
-    return 0;
+    return result == 1 ? STELLA_CONTEXT_FULL : STELLA_FAILED;
 }
 
 uint64_t open_model(const char *path, uint32_t ctx, uint32_t threads, int32_t gpu_layers) try {
@@ -86,8 +90,6 @@ int32_t begin(uint64_t handle, const uint8_t *prompt, size_t len, const stella_g
     if (!m || len > INT32_MAX) return STELLA_FAILED;
     m->cancelled = false;
     m->has_last = false;
-    m->used = 0;
-    llama_memory_clear(llama_get_memory(m->ctx), true);
 
     if (m->sampler) llama_sampler_free(m->sampler);
     m->sampler = llama_sampler_chain_init(llama_sampler_chain_default_params());
@@ -102,15 +104,31 @@ int32_t begin(uint64_t handle, const uint8_t *prompt, size_t len, const stella_g
 
     const char *text = reinterpret_cast<const char *>(prompt);
     const auto size = static_cast<int32_t>(len);
-    const int32_t n = -llama_tokenize(m->vocab, text, size, nullptr, 0, true, true);
+    int32_t n = -llama_tokenize(m->vocab, text, size, nullptr, 0, true, true);
     if (n <= 0) return STELLA_FAILED;
-    // Leave room for at least one token of the reply.
-    if (static_cast<uint32_t>(n) >= llama_n_ctx(m->ctx)) return STELLA_CONTEXT_FULL;
     std::vector<llama_token> tokens(static_cast<size_t>(n));
     if (llama_tokenize(m->vocab, text, size, tokens.data(), n, true, true) != n) return STELLA_FAILED;
+    // Chat templates often write the first token themselves.
+    if (n > 1 && tokens[0] == llama_vocab_bos(m->vocab) && tokens[1] == tokens[0]) {
+        tokens.erase(tokens.begin());
+        n--;
+    }
+    // Leave room for at least one token of the reply.
+    if (static_cast<uint32_t>(n) >= llama_n_ctx(m->ctx)) return STELLA_CONTEXT_FULL;
+
+    // Keep what the context already holds. The last token is always read, to get its prediction.
+    size_t same = 0;
+    while (same < m->seen.size() && same + 1 < tokens.size() && m->seen[same] == tokens[same]) same++;
+    llama_memory_t memory = llama_get_memory(m->ctx);
+    if (same == 0 || !llama_memory_seq_rm(memory, 0, static_cast<llama_pos>(same), -1)) {
+        // Some kinds of models can't go back to an earlier point.
+        llama_memory_clear(memory, true);
+        same = 0;
+    }
+    m->seen.resize(same);
 
     const auto batch = static_cast<int32_t>(llama_n_batch(m->ctx));
-    for (int32_t at = 0; at < n; at += batch) {
+    for (auto at = static_cast<int32_t>(same); at < n; at += batch) {
         const int32_t result = decode(m, tokens.data() + at, std::min(batch, n - at));
         if (result != 0) return result;
     }
@@ -137,9 +155,22 @@ int32_t next(uint64_t handle, uint8_t *out, size_t cap) try {
     return STELLA_FAILED;
 }
 
+const char *chat_template(uint64_t handle) {
+    const char *text = llama_model_chat_template(get(handle)->model, nullptr);
+    return text ? text : "";
+}
+
+const char *bos(uint64_t handle) {
+    const llama_vocab *vocab = get(handle)->vocab;
+    const llama_token token = llama_vocab_bos(vocab);
+    const char *text = token < 0 ? nullptr : llama_vocab_get_text(vocab, token);
+    return text ? text : "";
+}
+
 void cancel(uint64_t handle) { get(handle)->cancelled = true; }
 
-const stella_engine engine = {STELLA_ENGINE_ABI, STELLA_ENGINE_NAME, open_model, close_model, begin, next, cancel};
+const stella_engine engine = {STELLA_ENGINE_ABI, STELLA_ENGINE_NAME, open_model, close_model,
+                              chat_template,     bos,                begin,      next,        cancel};
 
 } // namespace
 

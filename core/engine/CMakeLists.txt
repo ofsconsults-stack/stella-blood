@@ -8,6 +8,8 @@ set(ENGINE "upstream" CACHE STRING "Name of the engine: upstream or k2")
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+# Build the C++ runtime in, so that Windows users don't have to install it.
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded")
 # The generator expression stops Visual Studio from adding a folder per configuration.
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/out$<0:>")
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/out$<0:>")
