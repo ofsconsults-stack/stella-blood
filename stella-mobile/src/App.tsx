@@ -3,6 +3,7 @@ import { BackHandler, KeyboardAvoidingView, Pressable, useWindowDimensions, View
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Assistant } from '../../shared/assistant.ts'
 import { Chat, textOf } from '../../shared/chat.ts'
+import { Voice } from '../../shared/voice/voice.ts'
 import type { IconName } from '../../shared/design/icons.ts'
 import type { AppHost } from '../../shared/host.ts'
 import { skills } from '../../skills/index.mobile.ts'
@@ -34,6 +35,7 @@ const tabOf = (screen: Screen): Screen => (MORE.some((entry) => entry.screen ===
 export function App({ host }: { host: AppHost }) {
   const [assistant] = useState(() => new Assistant(host, skills))
   const [chat] = useState(() => new Chat(assistant, host))
+  const [voice] = useState(() => new Voice(assistant, chat, host))
   const { models, agents } = assistant
   const { busy } = useSyncExternalStore(chat.subscribe, chat.state)
   const { opening, problem, ready } = useSyncExternalStore(models.subscribe, models.state)
@@ -49,7 +51,7 @@ export function App({ host }: { host: AppHost }) {
   const rail = width >= 720
   const wide = width >= 1000
 
-  useEffect(() => { assistant.load().catch(onProblem) }, [assistant])
+  useEffect(() => { assistant.load().catch(onProblem); voice.load().catch(onProblem) }, [assistant, voice])
   // Agents that repeat, and skills that work in the background. They only run while Stella is open.
   useEffect(() => {
     const timer = setInterval(() => { assistant.tick().catch(onProblem) }, 30_000)
@@ -97,13 +99,13 @@ export function App({ host }: { host: AppHost }) {
           )}
           {!!shown && <View style={{ padding: 10 }}><Callout kind="problem" icon="alert" action={<IconButton icon="close" name="Close this message" color="problem" onPress={() => { setNotice(''); models.dismiss() }} />}>{shown}</Callout></View>}
           {/* The chat stays, so that a draft and the place in a long reply are kept. */}
-          <View style={screen === 'chat' ? styles.grow : { display: 'none' }}><ChatScreen {...{ assistant, chat, host, onProblem }} onModels={() => setScreen('models')} /></View>
+          <View style={screen === 'chat' ? styles.grow : { display: 'none' }}><ChatScreen {...{ assistant, chat, host, voice, onProblem }} onModels={() => setScreen('models')} /></View>
           {screen === 'models' && <ModelsScreen {...{ models, host, onProblem }} />}
           {screen === 'skills' && <SkillsScreen {...{ assistant, host, onProblem }} />}
           {screen === 'agents' && <AgentsScreen {...{ assistant, onProblem }} ready={usable} />}
           {screen === 'hub' && <HubScreen hub={assistant.hub} onBack={back} onProblem={onProblem} />}
           {screen === 'memory' && <MemoryScreen host={host} onBack={back} />}
-          {screen === 'settings' && <SettingsScreen assistant={assistant} onBack={back} />}
+          {screen === 'settings' && <SettingsScreen {...{ assistant, voice, onProblem }} onBack={back} />}
           {screen === 'more' && (
             <Page title="More" about="Everything else in Stella.">
               <View style={{ gap: 10 }}>{MORE.map(({ screen: to, name, icon, about }) => (

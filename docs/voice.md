@@ -1,13 +1,24 @@
 # Voice
 
-| Job | Desktop | Mobile |
+| Job | Desktop | Phone |
 |---|---|---|
-| Speech to text | [tinyasr](https://github.com/dkaraush/tinyasr) | tinyasr, the same library |
+| Speech to text | [tinyasr](https://github.com/dkaraush/tinyasr), in `rust/voice` | The same |
 | Is someone speaking? | Silero VAD, which tinyasr runs itself | The same |
 | Whose turn is it? | `core/turns.blood` | The same |
-| Text to speech, English | [tiny-tts](https://github.com/tronghieuit/tiny-tts) with ONNX Runtime | tiny-tts, or the phone's own voice when memory is short |
-| Text to speech, other languages | The system's voices | Android `TextToSpeech`, iOS `AVSpeechSynthesizer` |
-| Microphone and echo cancelling | WebRTC audio processing | Android `VOICE_COMMUNICATION` input, iOS voice processing |
+| Text to speech, English | [tiny-tts](https://github.com/tronghieuit/tiny-tts) with RTen, a small runtime in Rust | The phone's own voice, through `expo-speech` |
+| Text to speech, other languages | The system's voices | The phone's own voices |
+| Microphone | `cpal` | Android `VOICE_COMMUNICATION` input, which takes out echo where the phone can |
+
+`shared/voice/voice.ts` holds the conversation for both apps: words go through the same chat as typed ones, and the
+answer is spoken sentence by sentence while it is still being written.
+
+## State (2026-12-31)
+
+- Tested on a build machine: 6.1 s of English speech were made in 0.34 s and understood in 0.85 s, word for word
+  (`tools/ci/voice.sh`). The screens are tested with a pretend microphone.
+- **Not tested yet: a real microphone, a real room, and any language but English.**
+- Without headphones, Stella doesn't listen while it speaks, because it would hear itself. Echo cancelling on desktop is
+  still missing. "Skip" ends an answer early.
 
 ## Facts that shaped this (checked 2026-12-31)
 
@@ -17,8 +28,8 @@
 - tinyasr also says whether a sentence sounds finished. That is what makes short pauses possible.
 - **Get tinyasr from its GitHub repo, at a fixed commit (`c2e03f2`), not from crates.io.** The package with that name
   there is GPL-3.0, while the repo is Apache-2.0.
-- tiny-tts speaks English only. Its four ONNX files take 32 MB, not the 3.4 MB its README names for the
-  half-precision version.
+- tiny-tts speaks English only. One file with the whole model takes 6.5 MB, its dictionaries another 8.5 MB.
+- An English conversation needs a download of about 49 MB once.
 - Licences: tinyasr and tiny-tts are Apache-2.0, Silero VAD is MIT. All allow use in an app, with their notices.
 
 ## Turns

@@ -4,16 +4,20 @@ import type { Assistant } from '../../../shared/assistant.ts'
 import { footnote, IDEAS, textOf, type Chat, type Turn } from '../../../shared/chat.ts'
 import type { AppHost, Learned } from '../../../shared/host.ts'
 import { best, modelFiles, sizeOf } from '../../../shared/models/library.ts'
+import type { Voice } from '../../../shared/voice/voice.ts'
+import { VoiceBar, VoiceSetup } from '../parts/VoiceBar.tsx'
 import { providerName } from '../../../shared/models/models.ts'
 import { useLook } from '../look.tsx'
 import { Markdown } from '../parts/Markdown.tsx'
 import { Star } from '../parts/Star.tsx'
 import { More, Steps } from '../parts/Steps.tsx'
-import { Busy, Button, Callout, Heading, Icon, IconButton, Progress, styles, Words } from '../parts/ui.tsx'
+import { Busy, Button, Callout, Heading, Icon, IconButton, Progress, Sheet, styles, Words } from '../parts/ui.tsx'
 
-interface Props { assistant: Assistant; chat: Chat; host: AppHost; onModels(): void; onProblem(error: unknown): void }
+interface Props { assistant: Assistant; chat: Chat; host: AppHost; voice: Voice; onModels(): void; onProblem(error: unknown): void }
 
-export function ChatScreen({ assistant, chat, host, onModels, onProblem }: Props) {
+export function ChatScreen({ assistant, chat, host, voice, onModels, onProblem }: Props) {
+  const { phase, problem } = useSyncExternalStore(voice.subscribe, voice.state)
+  const [settingUp, setSettingUp] = useState(false)
   const { models } = assistant
   const { colors, scale } = useLook()
   const { turns, busy } = useSyncExternalStore(chat.subscribe, chat.state)
@@ -39,6 +43,12 @@ export function ChatScreen({ assistant, chat, host, onModels, onProblem }: Props
     void chat.send(question, thinkLonger)
   }
 
+  function talk() {
+    setSettingUp(false)
+    follow.current = true
+    void voice.start()
+  }
+
   return (
     <View style={styles.grow}>
       <ScrollView ref={scroller} style={styles.grow} contentContainerStyle={{ flexGrow: 1, width: '100%', maxWidth: 760, alignSelf: 'center', padding: 16, gap: 24 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" scrollEventThrottle={64}
@@ -49,7 +59,9 @@ export function ChatScreen({ assistant, chat, host, onModels, onProblem }: Props
           : turns.map((turn, i) => <Reply key={turn.id} turn={turn} writing={busy && i === turns.length - 1} onLink={link} onUndo={undo} />)}
       </ScrollView>
       {ready && !model && turns.length > 0 && <View style={{ padding: 16 }}><Button kind="main" label="Choose a model to go on" onPress={onModels} /></View>}
-      {model && (
+      {!!problem && !settingUp && <View style={{ paddingHorizontal: 12, paddingBottom: 8 }}><Callout kind="problem" icon="alert" action={<IconButton icon="close" name="Close this message" color="problem" onPress={voice.dismiss} />}>{problem}</Callout></View>}
+      {phase !== 'off' && <View style={{ width: '100%', maxWidth: 792, alignSelf: 'center', paddingHorizontal: 12, paddingBottom: 10 }}><VoiceBar voice={voice} /></View>}
+      {model && phase === 'off' && (
         <View style={{ width: '100%', maxWidth: 792, alignSelf: 'center', paddingHorizontal: 12, paddingBottom: 10 }}>
           <View style={{ backgroundColor: colors.raised, borderColor: focused ? colors.violet : colors.edge, borderWidth: focused ? 2 : 1, margin: focused ? 0 : 1, borderRadius: 20, padding: 6 }}>
             <TextInput ref={input} multiline value={draft} onChangeText={setDraft} aria-label="Message to Stella" placeholder="Message Stella" placeholderTextColor={colors.soft} selectionColor={colors.violet} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
@@ -64,10 +76,18 @@ export function ChatScreen({ assistant, chat, host, onModels, onProblem }: Props
                 <Icon name={cloud ? 'cloud' : 'private'} size={15} color="soft" /><Words size={13} color="soft" style={styles.shrink}>{cloud ? `Sent to ${providerName(cloud.provider)}` : 'Stays on this device'}</Words>
               </View>
               {busy ? <IconButton icon="stop" name="Stop" color="onViolet" back="violet" onPress={() => { void assistant.stop() }} />
-                : <IconButton icon="send" name="Send" color="onViolet" back="violet" disabled={!draft.trim() || !usable} onPress={send} />}
+                : !draft.trim() ? <IconButton icon="voice" name="Talk with Stella" color="onViolet" back="violet" disabled={!usable} onPress={() => { if (voice.ready()) talk(); else setSettingUp(true) }} />
+                : <IconButton icon="send" name="Send" color="onViolet" back="violet" disabled={!usable} onPress={send} />}
             </View>
           </View>
         </View>
+      )}
+      {settingUp && (
+        <Sheet title="Talk with Stella" onClose={() => setSettingUp(false)}>
+          <Words>Speak, and Stella answers aloud. Listening works on this device, with files that are downloaded once.</Words>
+          <VoiceSetup voice={voice} />
+          {voice.ready() && <Button kind="main" icon="voice" label="Start talking" onPress={talk} />}
+        </Sheet>
       )}
     </View>
   )

@@ -48,6 +48,13 @@ details p { margin-top: 0.4rem; }
 .approval { margin-bottom: 0.6rem; padding: 0.9rem 1rem; display: grid; gap: 0.7rem; background: var(--raised); border: 2px solid var(--violet); border-radius: 1.1rem; }
 .approval p { overflow-wrap: anywhere; max-height: min(9rem, 25dvh); overflow-y: auto; white-space: pre-wrap; }
 
+.voice-bar { display: flex; align-items: center; gap: 0.7rem; min-height: 5rem; padding: 0.8rem 1rem; background: var(--raised); border: 1px solid var(--edge); border-radius: 1.2rem; }
+.voice-bar[data-phase='hearing'] { border-color: var(--violet); box-shadow: 0 0 0 1px var(--violet); }
+.voice-text { flex: 1; min-width: 0; }
+.voice-words { max-height: 4.6em; overflow-y: auto; overflow-wrap: anywhere; color: var(--soft); }
+.voice-files { display: flex; align-items: center; flex-wrap: wrap; gap: 0.6rem; }
+.voice-files progress { flex-basis: 100%; }
+
 .star { flex: none; }
 .star-think .lit { fill: var(--violet); }
 .star-think .shade { fill: var(--violet-shade); }

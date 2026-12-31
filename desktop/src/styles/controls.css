@@ -66,3 +66,4 @@ progress::-webkit-progress-value { background: var(--violet); border-radius: 1re
 .option .badge { margin-left: 0.45rem; }
 .option:not(:disabled):hover { background: var(--tint); }
 .option[aria-current] { background: var(--tint); color: var(--violet); font-weight: 600; }
+.fit { width: fit-content; }

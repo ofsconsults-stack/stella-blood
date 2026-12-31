@@ -16,6 +16,10 @@ export interface SavedChat { id: number; title: string; updated: number }
 export interface SavedTurn { id: number; question: string; thought: string; answer: string; steps: Step[]; done: Done | null }
 export interface Memory { id: number; text: string }
 export interface AddedServer { name: string; server: ServerAddress }
+/** `size` is what is still to be downloaded, and 0 if voice is ready in this language. */
+export interface VoiceLanguage { code: string; name: string; size: number }
+/** `words` may still change, `heard` is final. `more`: the user goes on before Stella has answered. */
+export type VoiceEvent = { kind: 'ready' | 'listening' | 'more' | 'interrupted' } | { kind: 'words' | 'heard'; text: string }
 
 /** What an app gives to the parts that all apps share. */
 export interface AppHost extends AgentStore {
@@ -41,6 +45,19 @@ export interface AppHost extends AgentStore {
   /** False if it was stopped before the end. */
   download(name: string, url: string, sha256: string, onProgress: (progress: { done: number; total: number }) => void): Promise<boolean>
   stopDownload(name: string): Promise<void>
+  voiceLanguages(): Promise<VoiceLanguage[]>
+  /** Goes on where it ended, as with models. Its name for `stopDownload` is "voice". */
+  downloadVoice(language: string, onProgress: (progress: { done: number; total: number }) => void): Promise<boolean>
+  deleteVoice(): Promise<void>
+  /** Holds a conversation until `stopListening`. `interrupt`: also listen while Stella speaks. */
+  listen(language: string, interrupt: boolean, onEvent: (event: VoiceEvent) => void): Promise<void>
+  stopListening(): Promise<void>
+  /** Stella starts or ends speaking. */
+  speaking(starts: boolean): Promise<void>
+  /** Ends when it was heard. `onReady`: the next sentence may follow. */
+  say(text: string, language: string, onReady: () => void): Promise<void>
+  /** Stops speaking and forgets what was still to be said. */
+  hush(): Promise<void>
   /** Checks a key and saves it where no skill and no page can read it. Returns the provider's models. */
   connectCloud(provider: string, access: { key: string; address: string }): Promise<CloudModel[]>
   disconnectCloud(provider: string): Promise<void>
@@ -95,7 +112,7 @@ export function fromBase64(text: string): Uint8Array {
 }
 
 /** What `rust/app` does in the same way on every device. */
-export function nativeHost(call: Call): Omit<AppHost, 'platform' | 'start' | 'chooseModel' | 'connectCloud' | 'disconnectCloud' | 'cloudModels' | 'cloudGenerate' | 'openLink' | 'fetch' | 'secret' | 'setSecret' | 'addServer' | 'removeServer' | 'askServer'> {
+export function nativeHost(call: Call): Omit<AppHost, 'platform' | 'listen' | 'say' | 'hush' | 'start' | 'chooseModel' | 'connectCloud' | 'disconnectCloud' | 'cloudModels' | 'cloudGenerate' | 'openLink' | 'fetch' | 'secret' | 'setSecret' | 'addServer' | 'removeServer' | 'askServer'> {
   return {
     begin: (chatId, question) => call('begin', { chatId, question }),
     generate: (messages, tools, thinkLonger, onEvent) => call('generate', { messages, tools, thinkLonger }, onEvent),
@@ -108,6 +125,11 @@ export function nativeHost(call: Call): Omit<AppHost, 'platform' | 'start' | 'ch
     deleteModel: (id) => call('delete_model', { id }),
     download: (name, url, sha256, onProgress) => call('download', { name, url, sha256 }, onProgress),
     stopDownload: (name) => call('stop_download', { name }),
+    voiceLanguages: () => call('voice_languages'),
+    downloadVoice: (language, onProgress) => call('download_voice', { language }, onProgress),
+    deleteVoice: () => call('delete_voice'),
+    stopListening: () => call('stop_listening'),
+    speaking: (starts) => call('speaking', { starts }),
     chats: (search) => call('chats', { search }),
     turns: (id) => call('turns', { id }),
     renameChat: (id, title) => call('rename_chat', { id, title }),

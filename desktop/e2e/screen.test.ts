@@ -42,7 +42,7 @@ test('the star is whole', async ({ page }) => {
 
 test('Shift+Enter makes a new line, and an empty message is not sent', async ({ page }) => {
   await page.goto('/')
-  await expect(page.getByRole('button', { name: 'Send' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Send' })).toHaveCount(0)
   await page.getByLabel(box).fill('one')
   await page.keyboard.press('Shift+Enter')
   await page.keyboard.type('two')
@@ -57,7 +57,7 @@ test('problems are explained', async ({ page }) => {
   await page.getByLabel(box).fill('fail')
   await page.keyboard.press('Enter')
   await expect(page.getByRole('alert')).toContainText('error -10')
-  await expect(page.getByRole('button', { name: 'Send' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Talk with Stella' })).toBeVisible()
 })
 
 test('nothing is wider than a small window', async ({ page }) => {
@@ -189,11 +189,11 @@ test('a server is found and added, and its tools ask before each use', async ({ 
   await expect(question).toContainText('Let Echo run "say" with {"text":"hi"}?')
   await question.getByRole('button', { name: 'Don\'t allow' }).click()
   await expect(page.locator('.answer')).toContainText('The user said no')
-  await expect(page.getByRole('button', { name: 'Send' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Talk with Stella' })).toBeVisible()
   await ask()
   await question.getByRole('button', { name: 'Always allow this tool' }).click()
   await expect(page.locator('.answer')).toContainText('echo hi')
-  await expect(page.getByRole('button', { name: 'Send' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Talk with Stella' })).toBeVisible()
   await ask()
   await expect(page.locator('.answer')).toContainText('echo hi')
   await expect(question).toHaveCount(0)
@@ -360,6 +360,53 @@ test('colors and text size are kept', async ({ page }) => {
   expect(await page.evaluate(() => [document.documentElement.style.colorScheme, getComputedStyle(document.documentElement).fontSize])).toEqual(['dark', '20px'])
 })
 
+test('a voice chat starts after its download, and can be stopped', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Talk with Stella' }).click()
+  const setup = page.getByRole('dialog', { name: 'Talk with Stella' })
+  await expect(setup.getByRole('button', { name: 'Start talking' })).toHaveCount(0)
+  await setup.getByRole('button', { name: 'Download voice (44 MB)' }).click()
+  await setup.getByRole('button', { name: 'Pause' }).click()
+  await setup.getByRole('button', { name: /^Download voice/ }).click()
+  await setup.getByRole('button', { name: 'Start talking' }).click()
+  const bar = page.getByRole('region', { name: 'Voice chat' })
+  await expect(bar).toContainText('Listening')
+  await expect(bar).toContainText('What is a star?')
+  await expect(bar).toContainText('Speaking')
+  await expect(page.locator('.question')).toHaveText('What is a star?')
+  // Then it is the user's turn again.
+  await expect(bar).toContainText('Say something', { timeout: 15_000 })
+  const said = await page.evaluate(() => (globalThis as unknown as { said: string[] }).said)
+  expect(said).toEqual(['Here is a pretend reply, so the screen can be tested without a model.', 'It has a list', 'With two items', 'The code is on the screen.', 'And a link.'])
+  await bar.getByRole('button', { name: 'End' }).click()
+  await expect(bar).toHaveCount(0)
+  await expect(page.getByLabel(box)).toBeVisible()
+})
+
+test('with headphones, Stella can be interrupted', async ({ page }) => {
+  await page.goto('/?voice')
+  await open(page, 'Settings')
+  await page.getByRole('switch', { name: 'I use headphones' }).check()
+  await open(page, 'New chat')
+  await page.getByRole('button', { name: 'Talk with Stella' }).click()
+  const bar = page.getByRole('region', { name: 'Voice chat' })
+  await expect(bar).toContainText('Speaking')
+  await expect(bar).toContainText('Say something')
+  await expect(page.getByTestId('footnote')).toContainText('Stopped')
+  await bar.getByRole('button', { name: 'End' }).click()
+  await open(page, 'Settings')
+  await page.getByRole('button', { name: 'Delete the files for voice' }).click()
+  await page.getByRole('button', { name: 'Delete for good' }).click()
+  await expect(page.getByRole('button', { name: /^Download voice/ })).toBeVisible()
+})
+
+test('a missing microphone is explained', async ({ page }) => {
+  await page.goto('/?voice&fail')
+  await page.getByRole('button', { name: 'Talk with Stella' }).click()
+  await expect(page.getByRole('alert')).toHaveText('There is no microphone. Connect one and try again.')
+  await expect(page.getByLabel(box)).toBeVisible()
+})
+
 /** Every page at every size, in both themes. Set PICTURES to a folder to look at them. */
 const SIZES = { phone: [375, 667], landscape: [812, 375], tablet: [768, 1024], laptop: [1366, 768], desktop: [1920, 1080], ultrawide: [3440, 1440] } as const
 for (const [size, [width, height]] of Object.entries(SIZES)) {
@@ -393,6 +440,9 @@ for (const [size, [width, height]] of Object.entries(SIZES)) {
         await open(page, name)
       }
       await check('welcome')
+      await page.getByRole('button', { name: 'Talk with Stella' }).click()
+      await check('voice-setup')
+      await page.getByRole('button', { name: 'Close', exact: true }).click()
       await page.getByLabel(box).fill('What is the weather in Lagos?')
       await page.keyboard.press('Enter')
       await expect(page.getByTestId('footnote')).toBeVisible()

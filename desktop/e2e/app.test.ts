@@ -233,6 +233,23 @@ test('a model is downloaded, used and deleted', async () => {
   await expect(page.getByRole('listitem', { name: 'k2', exact: true })).toContainText('In use', { timeout: 90_000 })
 })
 
+test('voice is downloaded, and a missing microphone is explained', async () => {
+  test.setTimeout(240_000)
+  await page.getByRole('button', { name: 'New chat' }).click()
+  await page.getByRole('button', { name: 'Talk with Stella' }).click()
+  const setup = page.getByRole('dialog', { name: 'Talk with Stella' })
+  await setup.getByLabel('Language you speak').selectOption('English')
+  await setup.getByRole('button', { name: /^Download voice/ }).click()
+  await setup.getByRole('button', { name: 'Start talking' }).click({ timeout: 180_000 })
+  // Build machines have no microphone. With one, the bar would wait for speech.
+  const outcome = page.getByRole('alert').or(page.getByRole('region', { name: 'Voice chat' }).getByText('Say something'))
+  await expect(outcome).toBeVisible({ timeout: 60_000 })
+  notice('Voice', await outcome.innerText())
+  await page.screenshot({ path: '../test-results/voice.png' })
+  const end = page.getByRole('button', { name: 'End', exact: true })
+  if (await end.isVisible()) await end.click()
+})
+
 test('a model can be picked in the file window of Windows', async () => {
   await page.getByRole('button', { name: 'Models', exact: true }).click()
   await page.getByRole('button', { name: 'Unload' }).click()

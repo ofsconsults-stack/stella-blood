@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 import { Assistant } from '../../shared/assistant.ts'
 import { Chat, textOf } from '../../shared/chat.ts'
 import { providerName } from '../../shared/models/models.ts'
+import { Voice } from '../../shared/voice/voice.ts'
 import { skills } from '../../skills/index.desktop.ts'
 import type { Host } from './host.ts'
 import { saveLook, savedLook } from './look.ts'
@@ -18,10 +19,15 @@ import { Icon, IconButton } from './parts/Icon.tsx'
 import { ModelPicker } from './parts/ModelPicker.tsx'
 import { Sidebar, type Page } from './parts/Sidebar.tsx'
 import { Star, type Mood } from './parts/Star.tsx'
+import { Sheet } from './parts/controls.tsx'
+import { VoiceBar, VoiceSetup } from './parts/VoiceBar.tsx'
 
 export function App({ host }: { host: Host }) {
   const [assistant] = useState(() => new Assistant(host, skills))
   const [chat] = useState(() => new Chat(assistant, host))
+  const [voice] = useState(() => new Voice(assistant, chat, host))
+  const { phase, problem: voiceProblem } = useSyncExternalStore(voice.subscribe, voice.state)
+  const [settingUp, setSettingUp] = useState(false)
   const { id: chatId, turns, busy, version } = useSyncExternalStore(chat.subscribe, chat.state)
   const { models } = assistant
   const { ready, opening, cloud, problem } = useSyncExternalStore(models.subscribe, models.state)
@@ -44,6 +50,7 @@ export function App({ host }: { host: Host }) {
     if (started.current) return
     started.current = true
     assistant.load().catch(onProblem)
+    voice.load().catch(onProblem)
   })
 
   // Agents that repeat, and skills that work in the background. They only run while Stella is open.
@@ -92,6 +99,12 @@ export function App({ host }: { host: Host }) {
     void chat.send(question, thinkLonger)
   }
 
+  function talk() {
+    setSettingUp(false)
+    follow.current = true
+    void voice.start()
+  }
+
   function onKeyDown(event: KeyboardEvent) {
     // While an accented or Asian character is being composed, Enter only confirms it.
     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) send(event as unknown as FormEvent)
@@ -99,7 +112,7 @@ export function App({ host }: { host: Host }) {
 
   const last = turns.at(-1)
   const mood: Mood = !ready || opening ? 'loading' : !busy ? 'idle' : last?.answer ? 'writing' : 'thinking'
-  const shown = notice || problem
+  const shown = notice || problem || (settingUp ? '' : voiceProblem)
 
   return (
     <div className="app" data-menu={menu} onKeyDown={(event) => { if (event.key === 'Escape') { if (menu) setMenu(false); else if (busy) void assistant.stop() } }}>
@@ -119,7 +132,7 @@ export function App({ host }: { host: Host }) {
         {shown && (
           <div role="alert" className="callout problem notice">
             <Icon name="alert" /><span className="grow">{shown}</span>
-            <IconButton icon="close" label="Close this message" onClick={() => { setNotice(''); models.dismiss() }} />
+            <IconButton icon="close" label="Close this message" onClick={() => { setNotice(''); models.dismiss(); voice.dismiss() }} />
           </div>
         )}
         {page === 'models' ? <ModelsPage {...{ assistant, host, onProblem }} />
@@ -127,7 +140,7 @@ export function App({ host }: { host: Host }) {
           : page === 'hub' ? <HubPage hub={assistant.hub} onProblem={onProblem} />
           : page === 'agents' ? <AgentsPage {...{ assistant, onProblem }} ready={usable} />
           : page === 'memory' ? <MemoryPage host={host} />
-          : page === 'settings' ? <SettingsPage {...{ assistant, host, look, onProblem }} onLook={(changed) => { setLook(changed); saveLook(changed) }} />
+          : page === 'settings' ? <SettingsPage {...{ assistant, host, look, voice, onProblem }} onLook={(changed) => { setLook(changed); saveLook(changed) }} />
           : turns.length === 0 ? <Welcome {...{ models, host, mood, onProblem }} onModels={() => go('models')} onSuggest={(words) => { setDraft(words); input.current?.focus() }} />
           : <Turns {...{ turns, busy, scroller, follow }} onLink={(url) => void host.openLink(url)} onUndo={(turn, learned) => { chat.undo(turn, learned).catch(onProblem) }} />}
       </main>
@@ -137,7 +150,8 @@ export function App({ host }: { host: Host }) {
       <div className="bottom">
         <ApprovalBar assistant={assistant} onProblem={onProblem} />
         {page === 'chat' && ready && !model && turns.length > 0 && <button type="button" className="main-action choose" onClick={() => go('models')}>Choose a model to go on</button>}
-        {page === 'chat' && model && (
+        {phase !== 'off' && <VoiceBar voice={voice} />}
+        {page === 'chat' && model && phase === 'off' && (
           <form className="composer" onSubmit={send}>
             <textarea ref={input} rows={1} value={draft} aria-label="Message to Stella" placeholder="Message Stella" onChange={(event) => setDraft(event.target.value)} onKeyDown={onKeyDown} />
             <div className="composer-foot">
@@ -147,11 +161,20 @@ export function App({ host }: { host: Host }) {
               <p className="where-it-goes">{cloud ? <><Icon name="cloud" size={16} />This chat is sent to {providerName(cloud.provider)}</> : <><Icon name="private" size={16} />Stays on this device</>}</p>
               {busy
                 ? <IconButton icon="stop" label="Stop" className="main-action" onClick={() => void assistant.stop()} />
-                : <button type="submit" className="icon-button main-action" aria-label="Send" title="Send" disabled={!draft.trim() || !usable}><Icon name="send" /></button>}
+                : !draft.trim()
+                ? <IconButton icon="voice" label="Talk with Stella" className="main-action" disabled={!usable} onClick={() => (voice.ready() ? talk() : setSettingUp(true))} />
+                : <button type="submit" className="icon-button main-action" aria-label="Send" title="Send" disabled={!usable}><Icon name="send" /></button>}
             </div>
           </form>
         )}
       </div>
+      {settingUp && (
+        <Sheet title="Talk with Stella" onClose={() => setSettingUp(false)}>
+          <p>Speak, and Stella answers aloud. Listening works on this device, with files that are downloaded once.</p>
+          <VoiceSetup voice={voice} />
+          {voice.ready() && <button type="button" className="main-action fit" onClick={talk}><Icon name="voice" size={18} />Start talking</button>}
+        </Sheet>
+      )}
     </div>
   )
 }

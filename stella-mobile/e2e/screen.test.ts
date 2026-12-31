@@ -14,7 +14,7 @@ async function ask(page: Page, question: string) {
 
 test('a reply streams in, and thoughts stay apart', async ({ page }) => {
   await start(page)
-  await expect(page.getByRole('button', { name: 'Send' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Send' })).toHaveCount(0)
   await ask(page, 'Hello')
   await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible()
   await expect(page.getByLabel(box)).toHaveValue('')
@@ -219,6 +219,28 @@ test('colors and text size are kept', async ({ page }) => {
   await expect(page.getByRole('radio', { name: 'Dark' })).toBeChecked()
 })
 
+test('a voice chat starts after its download, and can be stopped', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Talk with Stella' }).click()
+  await page.getByRole('button', { name: 'Language you speak: English' }).click()
+  await page.getByLabel('Search languages').fill('fre')
+  await page.getByRole('radio', { name: 'French' }).click()
+  await expect(page.getByRole('button', { name: 'Download voice (34 MB)' })).toBeVisible()
+  await page.getByRole('button', { name: 'Language you speak: French' }).click()
+  await page.getByRole('radio', { name: 'English' }).click()
+  await page.getByRole('button', { name: 'Download voice (44 MB)' }).click()
+  await page.getByRole('button', { name: 'Start talking' }).click()
+  const bar = page.getByRole('region', { name: 'Voice chat' })
+  await expect(bar).toContainText('What is a star?')
+  await expect(bar).toContainText('Speaking')
+  await expect(bar).toContainText('Say something', { timeout: 15_000 })
+  const said = await page.evaluate(() => (globalThis as unknown as { said: string[] }).said)
+  expect(said).toContain('The code is on the screen.')
+  await bar.getByRole('button', { name: 'End' }).click()
+  await expect(bar).toHaveCount(0)
+  await expect(page.getByLabel('Message to Stella')).toBeVisible()
+})
+
 /** Every page at every size, in both themes. Set PICTURES to a folder to look at them. */
 const SIZES = { small: [320, 568], phone: [393, 852], landscape: [852, 393], fold: [673, 841], tablet: [800, 1280], wide: [1280, 800] } as const
 for (const [size, [width, height]] of Object.entries(SIZES)) {
@@ -245,6 +267,10 @@ for (const [size, [width, height]] of Object.entries(SIZES)) {
         expect(problems, name).toEqual([])
       }
       await check('welcome')
+      await page.getByRole('button', { name: 'Talk with Stella' }).click()
+      await expect(page.getByRole('button', { name: /^Download voice/ })).toBeVisible()
+      await check('voice-setup')
+      await page.getByRole('button', { name: 'Close', exact: true }).click()
       await ask(page, 'What is the weather in Lagos?')
       await expect(page.getByTestId('footnote')).toBeVisible()
       await ask(page, 'Hello')

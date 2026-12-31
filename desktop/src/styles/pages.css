@@ -34,6 +34,8 @@
 @media (width < 40rem) { .new-agent { grid-template-columns: minmax(0, 1fr); } }
 
 .setting { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; padding-block: 0.4rem; }
+.setting > span:first-child, .setting > label:first-child { flex: 1 1 12rem; }
+.setting select { width: auto; max-width: 100%; }
 .facts > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; padding-block: 0.6rem; border-bottom: 1px solid var(--line); }
 .facts dt { font-weight: 550; }
 .facts dd { color: var(--soft); overflow-wrap: anywhere; }

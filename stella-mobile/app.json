@@ -7,13 +7,13 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "platforms": ["android", "ios", "web"],
-    "ios": { "bundleIdentifier": "app.stella.mobile", "supportsTablet": true },
+    "ios": { "bundleIdentifier": "app.stella.mobile", "supportsTablet": true, "infoPlist": { "NSMicrophoneUsageDescription": "Stella listens while a voice chat is open. The sound stays on this device." } },
     "android": {
       "package": "app.stella.mobile",
       "versionCode": 1,
       "allowBackup": false,
       "softwareKeyboardLayoutMode": "resize",
-      "permissions": ["INTERNET", "ACCESS_NETWORK_STATE"],
+      "permissions": ["INTERNET", "ACCESS_NETWORK_STATE", "RECORD_AUDIO"],
       "adaptiveIcon": { "backgroundColor": "#141226", "foregroundImage": "./assets/icon-front.png" }
     },
     "web": { "bundler": "metro", "output": "single", "favicon": "./assets/icon.png" },

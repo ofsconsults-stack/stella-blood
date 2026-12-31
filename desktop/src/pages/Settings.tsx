@@ -5,8 +5,11 @@ import type { Assistant } from '../../../shared/assistant.ts'
 import { Choice, Page } from '../parts/controls.tsx'
 import type { Host } from '../host.ts'
 import type { Look } from '../look.ts'
+import type { Voice } from '../../../shared/voice/voice.ts'
+import { Confirm } from '../parts/controls.tsx'
+import { VoiceSetup } from '../parts/VoiceBar.tsx'
 
-export function SettingsPage({ assistant, host, look, onLook, onProblem }: { assistant: Assistant; host: Host; look: Look; onLook(look: Look): void; onProblem(error: unknown): void }) {
+export function SettingsPage({ assistant, host, look, voice, onLook, onProblem }: { assistant: Assistant; host: Host; look: Look; voice: Voice; onLook(look: Look): void; onProblem(error: unknown): void }) {
   const [files, setFiles] = useState<number | null>(null)
   useEffect(() => { host.files().then((all) => setFiles(all.length), onProblem) }, [host])
   const { local } = assistant.models.state()
@@ -20,6 +23,11 @@ export function SettingsPage({ assistant, host, look, onLook, onProblem }: { ass
         <div className="setting"><span>Text size</span><Choice<Look['text']> label="Text size" value={look.text} onChange={(text) => onLook({ ...look, text })}
           options={[{ value: 'normal', name: 'Normal' }, { value: 'large', name: 'Large' }, { value: 'largest', name: 'Largest' }]} /></div>
       </section>
+      <section aria-label="Voice">
+        <h3>Voice</h3>
+        <VoiceSetup voice={voice} />
+        {voice.ready() && <Confirm name="the files for voice" onYes={() => { voice.remove().catch(onProblem) }} />}
+      </section>
       <section aria-label="On this device">
         <h3>On this device</h3>
         <dl className="facts">
@@ -32,7 +40,7 @@ export function SettingsPage({ assistant, host, look, onLook, onProblem }: { ass
       </section>
       <section aria-label="About">
         <h3>About</h3>
-        <p>Stella 0.1.0. The engine is llama.cpp (MIT). Icons are from Lucide (ISC). The font is Exo 2 (OFL).</p>
+        <p>Stella 0.1.0. The engine is llama.cpp (MIT). Voice uses tinyasr and tiny-tts (Apache 2.0) and Silero VAD (MIT). Icons are from Lucide (ISC). The font is Exo 2 (OFL).</p>
       </section>
     </Page>
   )

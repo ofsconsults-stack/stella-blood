@@ -41,7 +41,7 @@ async function ask(question: string) {
   await device.fill(named('Message to Stella'), question)
   await tap('Send')
   // While it writes, the button is called Stop.
-  await device.wait(named('Send'), { timeout: 480_000 })
+  await device.wait(named('Talk with Stella'), { timeout: 480_000 })
 }
 
 test.beforeAll(async () => {
@@ -56,8 +56,8 @@ test.beforeAll(async () => {
 test.afterEach(async ({}, { status, title }) => {
   if (status === 'passed' || !device) return
   await picture(`failed ${title}`.replace(/\W+/g, '-')).catch(() => {})
-  const log = await shell('logcat -d -t 400 *:W').catch(String)
-  const lines = log.split('\n').filter((line) => /AndroidRuntime|ReactNative|stella|DEBUG|linker|FATAL|UnsatisfiedLink/i.test(line)).slice(-25).join('\n')
+  const log = await shell('logcat -d -t 400 ReactNativeJS:V *:W').catch(String)
+  const lines = log.split('\n').filter((line) => /AndroidRuntime|ReactNative|stella|DEBUG|linker|FATAL|UnsatisfiedLink/i.test(line)).slice(-40).join('\n')
   console.log(process.env.CI ? `\n::error title=What Android said::${lines.slice(-3500).replaceAll('%', '%25').replaceAll('\r', '').replaceAll('\n', '%0A')}` : lines)
 })
 

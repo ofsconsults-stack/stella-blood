@@ -1,12 +1,15 @@
 import { requireNativeModule, type NativeModule } from 'expo'
 import * as DocumentPicker from 'expo-document-picker'
 import * as SecureStore from 'expo-secure-store'
-import { Alert, Linking } from 'react-native'
+import * as Speech from 'expo-speech'
+import { Alert, Linking, PermissionsAndroid, Platform } from 'react-native'
 import { fromBase64, nativeHost, type AppHost, type Call } from '../../shared/host.ts'
 
 declare class StellaCore extends NativeModule<{ onLetter(event: { letter: string }): void }> {
   start(): Promise<string>
   send(letter: string): void
+  /** Starts or ends the sound of the microphone, which goes to rust/mobile. */
+  microphone(on: boolean): Promise<void>
 }
 
 /** The key store only takes these letters in names. */
@@ -30,8 +33,7 @@ function response(url: string, { status, headers, body }: { status: number; head
 }
 
 /** Sends letters to rust/mobile and gives every answer to the one who asked. */
-async function connect(): Promise<Call> {
-  const core = requireNativeModule<StellaCore>('StellaCore')
+async function connect(core: StellaCore): Promise<Call> {
   const open = new Map<number, { onEvent?: (event: never) => void; resolve(value: never): void; reject(error: Error): void }>()
   let last = 0
   core.addListener('onLetter', ({ letter }) => {
@@ -58,7 +60,8 @@ export async function getHost(): Promise<AppHost> {
     const { pretendHost } = await import('../../shared/pretend-host.ts')
     return { ...pretendHost, platform: 'mobile' }
   }
-  const call = await connect()
+  const core = requireNativeModule<StellaCore>('StellaCore')
+  const call = await connect(core)
   const host = nativeHost(call)
   return {
     ...host,
@@ -71,6 +74,28 @@ export async function getHost(): Promise<AppHost> {
       await call('import_model', { path: decodeURIComponent(file.uri), name: file.name })
       return host.openModel(file.name)
     },
+    listen: async (language, interrupt, onEvent) => {
+      if (Platform.OS === 'android') {
+        const allowed = await PermissionsAndroid.request('android.permission.RECORD_AUDIO')
+        if (allowed !== 'granted') throw new Error('Stella may not use the microphone. You can allow it in the settings of your phone, under Apps, Stella, Permissions.')
+      }
+      let failed: unknown
+      try {
+        await call('listen', { language, interrupt }, (event: Parameters<typeof onEvent>[0]) => {
+          if (event.kind === 'ready') core.microphone(true).catch((error: unknown) => { failed = error; void host.stopListening() })
+          onEvent(event)
+        })
+      } finally {
+        await core.microphone(false)
+      }
+      if (failed) throw failed
+    },
+    // The phone's own voices know most languages and take no memory of Stella.
+    say: (text, language, onReady) => new Promise((resolve, reject) => {
+      Speech.speak(text, { language, onDone: () => resolve(), onStopped: () => resolve(), onError: () => reject(new Error('This phone has no voice for this language. You can add one in its settings, under Text-to-speech.')) })
+      onReady()
+    }),
+    hush: () => Speech.stop(),
     connectCloud: async (provider, access) => {
       const models = await call<Awaited<ReturnType<AppHost['connectCloud']>>>('cloud_models', { provider, access })
       await write(`cloud.${provider}`, JSON.stringify(access))

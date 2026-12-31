@@ -32,6 +32,12 @@ const files = new Map<string, Uint8Array>()
 const servers = new Map<string, AddedServer>()
 let known: Memory[] = flags.has('empty') ? [] : [{ id: 50, text: 'My name is Ada' }]
 
+let voiceSize = flags.has('voice') ? 0 : 44e6
+let hangUp: (() => void) | null = null
+/** What Stella said aloud, for tests. */
+const said: string[] = []
+Object.assign(globalThis, { said })
+
 const REPLY = `Here is a **pretend** reply, so the screen can be tested without a model.
 
 1. It has a list
@@ -67,6 +73,34 @@ export const pretendHost: AppHost = {
     return true
   },
   async stopDownload(name) { stops.add(name) },
+  async voiceLanguages() { return [{ code: 'en', name: 'English', size: voiceSize }, { code: 'fr', name: 'French', size: 34e6 }, { code: 'yo', name: 'A language with a long name', size: 38e6 }] },
+  async downloadVoice(_language, onProgress) {
+    stops.delete('voice')
+    for (let part = 1; part <= 10; part++) {
+      await wait(flags.has('slow') ? 1500 : 100)
+      if (stops.has('voice')) return false
+      onProgress({ done: part * 4.4e6, total: 44e6 })
+    }
+    voiceSize = 0
+    return true
+  },
+  async deleteVoice() { voiceSize = 44e6 },
+  async listen(_language, interrupt, onEvent) {
+    await wait(100)
+    if (flags.has('fail')) throw 'There is no microphone. Connect one and try again.'
+    const ended = new Promise<void>((resolve) => { hangUp = resolve })
+    onEvent({ kind: 'ready' })
+    await wait(200)
+    onEvent({ kind: 'listening' })
+    for (const text of ['What is', 'What is a star?']) { await wait(200); onEvent({ kind: 'words', text }) }
+    onEvent({ kind: 'heard', text: 'What is a star?' })
+    if (interrupt) { await wait(1200); onEvent({ kind: 'interrupted' }); await wait(200); onEvent({ kind: 'heard', text: '' }) }
+    await ended
+  },
+  async stopListening() { hangUp?.() },
+  async speaking() {},
+  async say(text, _language, onReady) { said.push(text); onReady(); await wait(300) },
+  async hush() {},
   async connectCloud(provider, { key }) {
     await wait(200)
     if (key === 'wrong') throw 'The provider refused this key.'

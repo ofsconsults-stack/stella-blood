@@ -28,6 +28,9 @@ class StellaCoreModule : Module() {
     }
 
     Function("send") { letter: String -> Native.send(letter.toByteArray()) }
+
+    /** The app has asked for the permission before. */
+    AsyncFunction("microphone") { on: Boolean -> if (on) Microphone.start() else Microphone.stop() }
   }
 
   companion object {
