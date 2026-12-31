@@ -112,6 +112,17 @@ fn load(folder: &Path, name: &str) -> Result<&'static Library, String> {
     Ok(Box::leak(Box::new(library)))
 }
 
+/// Most phones since 2018 can multiply small numbers four at a time, which makes replies much faster.
+/// The library for them would crash on older ones.
+fn upstream(folder: &Path) -> &'static str {
+    const FAST: &str = "stella_engine_upstream_dotprod";
+    #[cfg(target_arch = "aarch64")]
+    let able = std::arch::is_aarch64_feature_detected!("dotprod") && std::arch::is_aarch64_feature_detected!("fp16");
+    #[cfg(not(target_arch = "aarch64"))]
+    let able = false;
+    if able && folder.join(library_filename(FAST)).exists() { FAST } else { "stella_engine_upstream" }
+}
+
 impl Core {
     fn load(folder: &Path) -> Result<Core, String> {
         let library = load(folder, "stella_core")?;
@@ -210,7 +221,7 @@ impl Model {
             ));
         }
 
-        let library = load(folder, if use_fork { "stella_engine_k2" } else { "stella_engine_upstream" })?;
+        let library = load(folder, if use_fork { "stella_engine_k2" } else { upstream(folder) })?;
         let get: unsafe extern "C" fn() -> *const EngineTable = function(library, "stella_engine_get")?;
         // SAFETY: the table is a constant in a library that stays loaded.
         let engine = unsafe { &*get() };
@@ -218,7 +229,12 @@ impl Model {
             return Err("Stella's engine is from another version. Reinstall Stella.".into());
         }
         let c_path = path.to_str().and_then(|p| CString::new(p).ok()).ok_or("The model's path has unusual characters.")?;
-        let threads = sysinfo::System::physical_core_count().unwrap_or(2).clamp(1, 16) as u32;
+        // Phones have a few fast cores next to slow ones, and waiting for the slow ones costs more than they give.
+        let threads = if cfg!(target_os = "android") {
+            (std::thread::available_parallelism().map_or(4, usize::from) / 2).clamp(2, 4) as u32
+        } else {
+            sysinfo::System::physical_core_count().unwrap_or(2).clamp(1, 16) as u32
+        };
         // SAFETY: the path ends with a zero byte.
         let handle = unsafe { (engine.open)(c_path.as_ptr(), plan.ctx, threads, 0) };
         if handle == 0 {

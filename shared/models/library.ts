@@ -36,6 +36,9 @@ async function ask(host: AppHost, path: string): Promise<unknown> {
   return response.json()
 }
 
+/** Models that see pictures are "image-text-to-text", and they chat like any other. */
+const NO_CHAT = /speech|audio|embed|similarity|feature|ranking|-to-(image|video|3d)$/
+
 export async function searchModels(host: AppHost, words: string): Promise<FoundModel[]> {
   const fields = ['downloads', 'gguf', 'gated', 'pipeline_tag'].map((field) => `&expand%5B%5D=${field}`).join('')
   const found = await ask(host, `?filter=gguf&sort=downloads&limit=40&search=${encodeURIComponent(words)}${fields}`) as {
@@ -43,7 +46,7 @@ export async function searchModels(host: AppHost, words: string): Promise<FoundM
   }[]
   return found
     // Files behind a form can't be loaded without an account. The others don't chat.
-    .filter(({ gated, pipeline_tag: kind = '' }) => !gated && !/speech|audio|embed|similarity|feature|ranking|text-to-/.test(kind))
+    .filter(({ gated, pipeline_tag: kind = '' }) => !gated && !NO_CHAT.test(kind))
     .map(({ id, downloads, gguf }) => ({ repo: id, downloads, runs: architectures.includes(gguf?.architecture ?? ''), tools: gguf?.chat_template?.includes('tool_call') ?? false }))
 }
 

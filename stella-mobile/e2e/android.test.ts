@@ -1,0 +1,178 @@
+import { _android, expect, test, type AndroidDevice, type AndroidSelector } from '@playwright/test'
+import { mkdirSync, statSync } from 'node:fs'
+
+/** Set STELLA_APK to the built app, and STELLA_ENGINE if it has an engine for this device. */
+const { STELLA_APK, STELLA_ENGINE } = process.env
+const APP = 'app.stella.mobile'
+const PICTURES = '../test-results/pictures'
+let device: AndroidDevice
+
+test.describe.configure({ mode: 'serial' })
+
+/** Shows a result on the page of the build. */
+function notice(title: string, text: string) {
+  console.log(process.env.CI ? `\n::notice title=${title}::${text.replaceAll('%', '%25').replace(/\s+/g, ' ')}` : `${title}: ${text}`)
+}
+const shell = async (command: string) => (await device.shell(command)).toString().trim()
+const picture = (name: string) => device.screenshot({ path: `${PICTURES}/${name}.png` })
+const named = (desc: string | RegExp): AndroidSelector => ({ pkg: APP, desc })
+const words = (text: string | RegExp): AndroidSelector => ({ pkg: APP, text })
+const tap = (name: string | RegExp, timeout = 20_000) => device.tap(named(name), { timeout })
+const see = (text: string | RegExp, timeout = 20_000) => device.wait(words(text), { timeout })
+
+/** Buttons further down the page don't exist for the driver until they are on the screen. */
+async function find(name: string | RegExp, tries = 12) {
+  for (let i = 0; i < tries; i++) {
+    if (await device.wait(named(name), { timeout: 1500 }).then(() => true, () => false)) return
+    await device.input.swipe({ x: 300, y: 1300 }, [{ x: 300, y: 700 }], 20)
+  }
+  throw new Error(`${name} is not on this page.`)
+}
+
+async function open() {
+  await shell(`am force-stop ${APP}`)
+  const said = await shell(`am start -W -n ${APP}/.MainActivity`)
+  await device.wait(named('Chat'), { timeout: 60_000 })
+  return Number(/TotalTime: (\d+)/.exec(said)?.[1])
+}
+
+async function ask(question: string) {
+  await tap('New chat')
+  await device.fill(named('Message to Stella'), question)
+  await tap('Send')
+  // While it writes, the button is called Stop.
+  await device.wait(named('Send'), { timeout: 480_000 })
+}
+
+test.beforeAll(async () => {
+  test.setTimeout(180_000)
+  mkdirSync(PICTURES, { recursive: true })
+  device = (await _android.devices())[0]!
+  device.setDefaultTimeout(30_000)
+  await device.installApk(STELLA_APK!)
+  await shell('logcat -c')
+})
+
+test.afterEach(async ({}, { status, title }) => {
+  if (status === 'passed' || !device) return
+  await picture(`failed ${title}`.replace(/\W+/g, '-')).catch(() => {})
+  const log = await shell('logcat -d -t 400 *:W').catch(String)
+  const lines = log.split('\n').filter((line) => /AndroidRuntime|ReactNative|stella|DEBUG|linker|FATAL|UnsatisfiedLink/i.test(line)).slice(-25).join('\n')
+  console.log(process.env.CI ? `\n::error title=What Android said::${lines.slice(-3500).replaceAll('%', '%25').replaceAll('\r', '').replaceAll('\n', '%0A')}` : lines)
+})
+
+test.afterAll(async () => { await device?.close() })
+
+test('the app opens', async () => {
+  const first = await open()
+  await see('Choose a model to start', 60_000)
+  await picture('1-welcome')
+  const again = await open()
+  const memory = /TOTAL(?: PSS)?:?\s+(\d+)/.exec(await shell(`dumpsys meminfo ${APP}`))?.[1]
+  notice(`Android ${await shell('getprop ro.build.version.release')}`, `processors ${await shell('getprop ro.product.cpu.abilist')}. App file ${(statSync(STELLA_APK!).size / 1e6).toFixed(1)} MB. First start ${first} ms, second ${again} ms. Memory without a model ${Math.round(Number(memory) / 1024)} MB.`)
+})
+
+test('memories survive closing the app, and the back button works', async () => {
+  await tap('More')
+  await tap('Memory')
+  await device.fill(named('Something to remember'), 'My name is Zebulon')
+  await tap('Remember')
+  await see('My name is Zebulon')
+  await open()
+  await tap('More')
+  await tap('Memory')
+  await see('My name is Zebulon')
+  await picture('2-memory')
+  await shell('input keyevent 4')
+  await see('Everything else in Stella.')
+  await shell('input keyevent 4')
+  await see('Choose a model to start')
+})
+
+test('dark colors and large text are kept', async () => {
+  await tap('More')
+  await tap('Settings')
+  await tap('Dark')
+  await tap('Large')
+  await open()
+  await picture('3-dark')
+  await tap('More')
+  await tap('Settings')
+  await device.wait({ ...named('Dark'), checked: true })
+  await tap('System')
+  await tap('Normal')
+})
+
+test('a provider refuses a wrong key', async () => {
+  await tap('Models')
+  await tap('Cloud')
+  await device.fill(named('Search providers'), 'groq')
+  await tap('Connect Groq')
+  await device.fill(named('API key'), 'not-a-key')
+  await tap('Connect')
+  await see(/key/i, 40_000)
+  await see(/refused this key/, 40_000)
+  await picture('4-cloud')
+  await tap('Close')
+})
+
+test('servers are found in the public registry', async () => {
+  await tap('More')
+  await tap('Hub')
+  await device.fill(named('Search for servers'), 'github')
+  await tap('Search')
+  await find(/^Add .+/)
+  await picture('5-hub')
+})
+
+test('all skills are listed', async () => {
+  await tap('Skills')
+  await device.fill(named('Search skills'), 'weather')
+  await device.wait(named('Weather'))
+  await picture('6-skills')
+})
+
+test('a model is downloaded, loaded, and answers', async () => {
+  test.skip(!STELLA_ENGINE, 'This build has no engine.')
+  test.setTimeout(1_500_000)
+  await tap('Models')
+  await tap('This device')
+  await find('Download Qwen3.5 0.8B')
+  await tap('Download Qwen3.5 0.8B')
+  await device.input.swipe({ x: 300, y: 500 }, [{ x: 300, y: 1500 }], 5)
+  await device.input.swipe({ x: 300, y: 500 }, [{ x: 300, y: 1500 }], 5)
+  await tap('Pause')
+  await tap('Go on')
+  await tap('Load', 600_000)
+  await device.wait(words('In use'), { timeout: 180_000 })
+  await picture('7-models')
+  await tap('Chat')
+  await ask('What is the capital of France? Answer in one short sentence.')
+  await picture('8-answer')
+  await see(/Paris/)
+  const memory = /TOTAL(?: PSS)?:?\s+(\d+)/.exec(await shell(`dumpsys meminfo ${APP}`))?.[1]
+  notice('Answer on Android', `The answer names Paris. Memory with the model ${Math.round(Number(memory) / 1024)} MB.`)
+})
+
+test('it uses a skill, and the chat is still there after closing the app', async () => {
+  test.skip(!STELLA_ENGINE, 'This build has no engine.')
+  test.setTimeout(900_000)
+  await ask('What is 17.5% of 2340?')
+  await picture('9-skill')
+  await see(/409\.5/)
+  await open()
+  await tap('Chats')
+  await tap('What is 17.5% of 2340?')
+  await see(/409\.5/)
+})
+
+test('it turns with the device', async () => {
+  await tap('Chat')
+  await shell('settings put system accelerometer_rotation 0')
+  await shell('settings put system user_rotation 1')
+  await device.wait(named('Models'))
+  await new Promise((resolve) => setTimeout(resolve, 1500))
+  await picture('10-landscape')
+  await shell('settings put system user_rotation 0')
+  await device.wait(named('Models'))
+})

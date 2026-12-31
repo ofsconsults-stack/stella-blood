@@ -1,0 +1,149 @@
+name: mobile
+on:
+  push:
+    paths: &paths
+      - "stella-mobile/**"
+      - "core/**"
+      - "rust/**"
+      - "skills/**"
+      - "shared/**"
+      - "contracts/**"
+      - "tools/ci/**"
+      - "Cargo.*"
+      - ".github/workflows/mobile.yml"
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  screens:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults: { run: { working-directory: stella-mobile } }
+    steps:
+      - uses: actions/checkout@v7
+      # The shared parts look for their own packages next to them.
+      - run: npm ci --ignore-scripts
+        working-directory: .
+      - run: npm ci
+      - run: bash ../tools/ci/explain.sh npm run types
+      - run: npx playwright install --with-deps chromium
+      - name: Every screen at every size, with a pretend model
+        run: bash ../tools/ci/explain.sh npm run e2e -- --project=screen
+
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, x86_64]
+    steps:
+      - uses: actions/checkout@v7
+      - if: matrix.abi == 'arm64-v8a'
+        uses: actions/checkout@v7
+        with: { repository: ggml-org/llama.cpp, ref: 10da8c463f735c7eaff904c6474e6cf38dccbe83, path: vendor/llama.cpp }
+      - run: bash tools/ci/get-blood.sh
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: mobile-${{ matrix.abi }}-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+          restore-keys: mobile-${{ matrix.abi }}-
+      - name: Build the native libraries
+        run: bash tools/ci/explain.sh bash tools/ci/android-libs.sh ${{ matrix.abi }}
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('stella-mobile/package-lock.json') }}-${{ matrix.abi }}
+          restore-keys: gradle-
+      - run: npm ci
+        working-directory: stella-mobile
+      - name: Build the app
+        working-directory: stella-mobile
+        run: |
+          export JAVA_HOME=$JAVA_HOME_17_X64
+          npx expo prebuild --platform android --no-install
+          cd android
+          bash ../../tools/ci/explain.sh ./gradlew :app:assembleRelease --no-daemon -PreactNativeArchitectures=${{ matrix.abi }}
+          apk=app/build/outputs/apk/release/app-release.apk
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$tools/aapt2" dump badging $apk > badging.txt
+          echo "::notice title=App for ${{ matrix.abi }}::$(stat -c %s $apk) bytes, $(grep -E '^(package|minSdk|sdkVersion|targetSdk)' badging.txt | tr '\n' ' ') permissions: $(grep -oP "uses-permission: name='\K[^']+" badging.txt | tr '\n' ' ')"
+          mkdir -p ../../out && cp $apk ../../out/Stella-${{ matrix.abi }}.apk
+      - uses: actions/upload-artifact@v7
+        with: { name: "Stella-android-${{ matrix.abi }}", path: out, if-no-files-found: error }
+
+  emulator:
+    needs: apk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Only images with Google APIs from Android 11 on can run arm64 code on these x86 machines.
+          - { api: 34, target: google_apis, abi: arm64-v8a, engine: "yes" }
+          - { api: 30, target: google_apis, abi: arm64-v8a, engine: "yes" }
+          # Android 7, with everything but the engine.
+          - { api: 24, target: default, abi: x86_64, engine: "" }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: "Stella-android-${{ matrix.abi }}", path: out }
+      - run: npm ci && npx playwright install android
+        working-directory: stella-mobile
+      - name: Let the emulator use hardware virtualization
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        env:
+          STELLA_APK: ${{ github.workspace }}/out/Stella-${{ matrix.abi }}.apk
+          STELLA_ENGINE: ${{ matrix.engine }}
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          arch: x86_64
+          cores: 4
+          ram-size: 5120M
+          disk-size: 8G
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          working-directory: stella-mobile
+          script: bash ../tools/ci/explain.sh npm run e2e -- --project=android
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: "pictures-${{ matrix.api }}", path: test-results/pictures, if-no-files-found: ignore }
+
+  # Puts the pictures of the last build on a branch of their own, where they can be looked at without downloading an archive.
+  pictures:
+    needs: emulator
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { pattern: "pictures-*", path: pictures }
+      - run: |
+          [ -d pictures ] || exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan ci-pictures
+          git rm -rfq --cached .
+          git add -f pictures
+          git commit -qm "Pictures of build ${{ github.run_number }}"
+          git push -qf origin ci-pictures

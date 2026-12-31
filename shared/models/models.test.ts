@@ -80,9 +80,10 @@ test('models are found and judged', async () => {
     { path: 'mmproj-F16.gguf', size: 1, lfs: { oid: 'd' } }, { path: 'README.md', size: 1 },
   ] : [
     { id: 'a/llama', downloads: 1, gated: false, gguf: { architecture: 'llama', chat_template: 'x tool_call' } }, { id: 'a/new', downloads: 1, gguf: { architecture: 'not-known' } },
-    { id: 'a/locked', downloads: 1, gated: 'manual' }, { id: 'a/voice', downloads: 1, pipeline_tag: 'text-to-speech' },
+    { id: 'a/locked', downloads: 1, gated: 'manual' }, { id: 'a/voice', downloads: 1, pipeline_tag: 'text-to-speech' }, { id: 'a/painter', downloads: 1, pipeline_tag: 'text-to-image' },
+    { id: 'a/sees', downloads: 1, pipeline_tag: 'image-text-to-text', gguf: { architecture: 'llama' } },
   ]) } as unknown as AppHost
-  assert.deepEqual((await searchModels(host, 'x')).map(({ repo, runs, tools }) => [repo, runs, tools]), [['a/llama', true, true], ['a/new', false, false]])
+  assert.deepEqual((await searchModels(host, 'x')).map(({ repo, runs, tools }) => [repo, runs, tools]), [['a/llama', true, true], ['a/new', false, false], ['a/sees', true, false]])
   assert.deepEqual((await modelFiles(host, 'a/llama')).map(({ name, url, quality }) => [name, url, quality]), [
     ['x-Q4_K_M.gguf', 'https://huggingface.co/a/llama/resolve/main/sub%20dir/x-Q4_K_M.gguf', 'Q4_K_M'], ['x-Q8_0.gguf', 'https://huggingface.co/a/llama/resolve/main/x-Q8_0.gguf', 'Q8_0'],
   ])

@@ -1,0 +1,10 @@
+node_modules/
+.expo/
+dist/
+expo-env.d.ts
+.kotlin/
+*.jks
+*.keystore
+/android/
+modules/*/android/src/main/jniLibs/
+/ios/

@@ -1,0 +1,26 @@
+{
+  "expo": {
+    "name": "Stella",
+    "slug": "stella",
+    "version": "0.1.0",
+    "orientation": "default",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "platforms": ["android", "ios", "web"],
+    "ios": { "bundleIdentifier": "app.stella.mobile", "supportsTablet": true },
+    "android": {
+      "package": "app.stella.mobile",
+      "versionCode": 1,
+      "allowBackup": false,
+      "softwareKeyboardLayoutMode": "resize",
+      "permissions": ["INTERNET", "ACCESS_NETWORK_STATE"],
+      "adaptiveIcon": { "backgroundColor": "#141226", "foregroundImage": "./assets/icon-front.png" }
+    },
+    "web": { "bundler": "metro", "output": "single", "favicon": "./assets/icon.png" },
+    "plugins": [
+      ["expo-build-properties", { "android": { "minSdkVersion": 24, "buildArchs": ["arm64-v8a"], "useLegacyPackaging": true, "enableMinifyInReleaseBuilds": true, "enableShrinkResourcesInReleaseBuilds": true } }],
+      ["expo-font", { "fonts": ["node_modules/@expo-google-fonts/exo-2/400Regular/Exo2_400Regular.ttf", "node_modules/@expo-google-fonts/exo-2/600SemiBold/Exo2_600SemiBold.ttf"] }],
+      "expo-secure-store"
+    ]
+  }
+}

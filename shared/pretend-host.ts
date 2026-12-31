@@ -25,7 +25,8 @@ const saved: { id: number; title: string; updated: number; turns: SavedTurn[] }[
   { id: 1, title: 'Names for a grey cat', updated: Date.now() - DAY, turns: [{ id: 1, question: 'Names for a grey cat', thought: '', answer: 'Ash, Misty or Pebble.', steps: [], done: { tokens: 9, seconds: 1, stopped: false, cutShort: false } }] },
   { id: 2, title: 'A very long title that does not fit in the list of chats', updated: Date.now() - 9 * DAY, turns: [{ id: 2, question: 'Lost question', thought: '', answer: '', steps: [], done: null }] },
 ]
-const settings = new Map<string, unknown>()
+/** Kept until the tab is closed, so that reloading the page works as restarting the app. */
+const settings = new Map<string, unknown>(JSON.parse(globalThis.sessionStorage?.getItem('settings') ?? '[]') as [string, unknown][])
 const secrets = new Map<string, string>()
 const files = new Map<string, Uint8Array>()
 const servers = new Map<string, AddedServer>()
@@ -146,7 +147,7 @@ export const pretendHost: AppHost = {
     })
   },
   async setting(scope, key) { return settings.get(`${scope}/${key}`) ?? null },
-  async setSetting(scope, key, value) { settings.set(`${scope}/${key}`, structuredClone(value)) },
+  async setSetting(scope, key, value) { settings.set(`${scope}/${key}`, structuredClone(value)); globalThis.sessionStorage?.setItem('settings', JSON.stringify([...settings])) },
   async secret(key) { return secrets.get(key) ?? null },
   async setSecret(key, value) { if (value === null) secrets.delete(key); else secrets.set(key, value) },
   async files() { return [...files].map(([path, bytes]) => ({ path, size: bytes.length, changed: Date.now() })) },
