@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type PressableProps, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native'
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type PressableProps, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Path } from 'react-native-svg'
 import { icons, type IconName } from '../../../shared/design/icons.ts'
@@ -90,7 +90,7 @@ export function Field({ label, hideLabel, problem, style, ...rest }: { label: st
       {!hideLabel && <Words size={14} strong>{label}</Words>}
       <View style={[styles.box, { backgroundColor: colors.raised, borderColor: problem ? colors.problem : focused ? colors.violet : colors.edge }]}>
         <TextInput aria-label={label} placeholderTextColor={colors.soft} selectionColor={colors.violet} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} {...rest}
-          style={[styles.input, { color: colors.ink, fontSize: 16 * scale }, focused && styles.focused, rest.multiline && styles.lines]} />
+          style={[styles.input, { color: colors.ink, fontSize: 16 * scale }, styles.plain, rest.multiline && styles.lines]} />
       </View>
       {!!problem && <Words role="alert" size={14} color="problem">{problem}</Words>}
     </View>
@@ -195,7 +195,8 @@ export const styles = StyleSheet.create({
   box: { borderWidth: 1.5, borderRadius: 12 },
   input: { minHeight: TOUCH - 3, paddingHorizontal: 14, paddingVertical: 10, fontFamily: FONT.normal },
   lines: { minHeight: 84, textAlignVertical: 'top' },
-  focused: { outlineWidth: 0 },
+  // Only browsers draw a line of their own. On Android, this would take the padding away.
+  plain: Platform.OS === 'web' ? { outlineWidth: 0 } : {},
   choice: { flexDirection: 'row', flexWrap: 'wrap', alignSelf: 'flex-start', borderWidth: 1, borderRadius: 14, padding: 3, gap: 3 },
   option: { minHeight: TOUCH - 4, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, borderRadius: 11 },
   toggle: { width: 60, height: TOUCH, alignItems: 'center', justifyContent: 'center' },

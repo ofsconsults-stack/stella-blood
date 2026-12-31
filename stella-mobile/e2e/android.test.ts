@@ -21,7 +21,8 @@ const shell = async (command: string) => (await device.shell(command)).toString(
 const adb = (...args: string[]) => execFileSync('adb', args, { timeout: 120_000, maxBuffer: 1e8 })
 const picture = async (name: string) => writeFileSync(`${PICTURES}/${name}.png`, adb('exec-out', 'screencap', '-p'))
 const named = (desc: string | RegExp): AndroidSelector => ({ pkg: APP, desc })
-const words = (text: string | RegExp): AndroidSelector => ({ pkg: APP, text })
+/** The driver compares a pattern with the whole text, so what stands around it is added here. */
+const words = (text: string | RegExp): AndroidSelector => ({ pkg: APP, text: typeof text === 'string' ? text : new RegExp(`[^]*(?:${text.source})[^]*`.replaceAll('[^]', '[\\s\\S]'), text.flags) })
 /** A button may only turn active a moment after a field was filled. */
 const tap = (name: string | RegExp, timeout = 20_000) => device.tap({ ...named(name), enabled: true }, { timeout })
 const see = (text: string | RegExp, timeout = 20_000) => device.wait(words(text), { timeout })
@@ -69,7 +70,8 @@ test.beforeAll(async () => {
   const drivers = process.env.PLAYWRIGHT_BROWSERS_PATH ?? `${homedir()}/.cache/ms-playwright`
   const driver = readdirSync(drivers).find((name) => /^android-\d+$/.test(name))
   if (!driver) throw new Error('Run "npx playwright install android" first.')
-  for (const file of [`${drivers}/${driver}/android-driver.apk`, `${drivers}/${driver}/android-driver-target.apk`, STELLA_APK!]) adb('install', '-r', '-t', file)
+  // After a failure they are there already.
+  if (process.env.TEST_WORKER_INDEX === '0') for (const file of [`${drivers}/${driver}/android-driver.apk`, `${drivers}/${driver}/android-driver-target.apk`, STELLA_APK!]) adb('install', '-r', '-t', file)
   device = (await _android.devices({ omitDriverInstall: true }))[0]!
   device.setDefaultTimeout(30_000)
   await shell('logcat -c')
@@ -89,7 +91,9 @@ test.afterEach(async ({}, { status, title }) => {
   const ended = (await ask(`dumpsys activity exit-info ${APP}`)).split('\n').filter((line) => /reason=|description=|status=/.test(line)).slice(0, 4).join('\n')
   const running = await ask(`pidof ${APP}`)
   const own = running.trim() ? await ask(`logcat -d -v brief -t 40 --pid=${running.trim()}`) : (await ask('logcat -d -v brief -t 3000')).split('\n').filter((line) => /app\.stella|AndroidRuntime|libc |DEBUG|linker|ReactNative/.test(line)).slice(0, 25).join('\n')
-  const lines = [`Process: ${running.trim() || 'ended'}`, ended, crash, own].filter(Boolean).join('\n')
+  // What the threads of the native part wait for. Emulators without Google's shop let the shell see that.
+  const waits = running.trim() ? await ask(`su 0 sh -c 'cat /proc/sys/kernel/random/entropy_avail; for t in /proc/${running.trim()}/task/*; do echo $(cat $t/comm) $(cat $t/wchan) $(cat $t/syscall); done' | grep -E '^[0-9]+$|tokio|reqwest|Dns|dns' | cut -c1-110 | head -14; ping -c 1 -W 3 api.groq.com 2>&1 | head -2`) : ''
+  const lines = [`Process: ${running.trim() || 'ended'}`, waits, ended, crash, own].filter(Boolean).join('\n')
   console.log(process.env.CI ? `\n::error title=What Android said::${lines.slice(0, 3800).replaceAll('%', '%25').replaceAll('\r', '').replaceAll('\n', '%0A')}` : lines)
 })
 
