@@ -22,7 +22,8 @@ async fn call(command: Command, events: Channel<Value>, stella: State<'_, App>) 
 /// Opens the model given on the command line. Null if there is none.
 #[tauri::command]
 async fn start(stella: State<'_, App>) -> Result<Option<Value>, String> {
-    match std::env::args_os().nth(1).map(PathBuf::from) {
+    let given = std::env::args_os().nth(1).map(PathBuf::from);
+    match given {
         Some(path) => stella.open_file(path).await.map(Some),
         None => Ok(None),
     }
