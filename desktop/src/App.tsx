@@ -37,7 +37,8 @@ function footnote({ done, answer, forgot }: Turn): string {
   if (done.cutShort) notes.push('Cut short because it got too long')
   if (!done.stopped && !answer.trim()) notes.push('The model gave no answer')
   if (forgot > 0) notes.push('The start of this chat no longer fits in the model\'s memory')
-  if (done.tokens > 1 && done.seconds > 0) notes.push(`${((done.tokens - 1) / done.seconds).toFixed(1)} tokens per second`)
+  // The clock starts at the first visible text, so the speed of a short reply would be a guess.
+  if (done.tokens >= 20 && done.seconds > 0) notes.push(`${((done.tokens - 1) / done.seconds).toFixed(1)} tokens per second`)
   return notes.join(' · ')
 }
 
@@ -175,7 +176,7 @@ export function App({ host }: { host: Host }) {
                   {busy && turn === last && !turn.answer && !turn.thought && <p className="waiting">Reading your message</p>}
                   <div className="answer"><Markdown components={components}>{turn.answer}</Markdown></div>
                   {turn.error && <p role="alert" className="problem">{turn.error} Send your message again to retry.</p>}
-                  {turn.done && <p className="footnote" data-testid="footnote">{footnote(turn)}</p>}
+                  {footnote(turn) && <p className="footnote" data-testid="footnote">{footnote(turn)}</p>}
                 </div>
               </article>
             ))}

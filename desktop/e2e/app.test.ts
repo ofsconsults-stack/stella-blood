@@ -45,17 +45,19 @@ test.afterAll(async () => {
 
 const box = () => page.getByLabel('Message to Stella')
 
+const replies = () => page.getByTestId('reply')
+
 async function ask(question: string) {
-  const count = await page.getByTestId('footnote').count()
+  const count = await replies().count()
   await box().fill(question)
   await page.keyboard.press('Enter')
-  // Either the reply is done, or it says what went wrong.
-  await expect(page.getByTestId('footnote').nth(count).or(page.getByRole('alert')).first()).toBeVisible({ timeout: 180_000 })
-  await expect(page.getByRole('alert')).toHaveCount(0)
-  return (await page.locator('.answer').last().innerText()).trim()
+  const reply = replies().nth(count)
+  await expect(reply).toHaveAttribute('aria-busy', 'false', { timeout: 180_000 })
+  await expect(reply.getByRole('alert')).toHaveCount(0)
+  return (await reply.locator('.answer').innerText()).trim()
 }
 
-const lastFootnote = () => page.getByTestId('footnote').last().innerText()
+const lastFootnote = async () => (await replies().last().getByTestId('footnote').allInnerTexts()).join() || 'no footnote'
 
 /** Shows a result on the page of the build. */
 function notice(title: string, text: string) {
@@ -79,17 +81,17 @@ test('it remembers the chat', async () => {
 })
 
 test('a long reply can be stopped at once, and the chat goes on', async () => {
-  const count = await page.getByTestId('footnote').count()
   await box().fill('Count from 1 to 1000. Write every number on its own line and skip none.')
+  const count = await replies().count()
   await page.keyboard.press('Enter')
-  const reply = page.getByTestId('reply').last()
+  const reply = replies().nth(count)
   // The first words of the reply, whether thought or answer.
   await expect(reply.locator('details, .answer > *').first()).toBeVisible({ timeout: 60_000 })
   const start = Date.now()
   await page.getByRole('button', { name: 'Stop' }).click()
-  await expect(page.getByTestId('footnote')).toHaveCount(count + 1, { timeout: 10_000 })
+  await expect(reply).toHaveAttribute('aria-busy', 'false', { timeout: 10_000 })
   const seconds = (Date.now() - start) / 1000
-  await expect(page.getByTestId('footnote').last()).toContainText('Stopped')
+  await expect(reply.getByTestId('footnote')).toContainText('Stopped')
   expect(seconds).toBeLessThan(3)
   await page.screenshot({ path: '../test-results/stopped.png' })
   notice('Stop', `took ${seconds.toFixed(2)} s`)
