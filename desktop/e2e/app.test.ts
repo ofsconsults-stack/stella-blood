@@ -227,7 +227,10 @@ test('a PDF is read and goes with a question', async () => {
   await page.getByRole('button', { name: 'New chat' }).click()
   await page.getByLabel('Files to attach').setInputFiles('../rust/device/tests/hello.pdf')
   await expect(page.getByRole('list', { name: 'Attached files' })).toContainText('hello.pdf')
-  notice('PDF', await ask('What does this file say first? Answer with its own words.'))
+  let answer = ''
+  // Replies are chosen by chance, so a small model may need a second try.
+  for (let attempt = 1; attempt <= 3 && !/Hello from Stella/i.test(answer); attempt++) notice('PDF', answer = await ask('What does this file say first? Answer with its own words.'))
+  expect(answer).toMatch(/Hello from Stella/i)
   await expect(page.locator('.question').last()).toContainText('[With hello.pdf]')
   await page.screenshot({ path: '../test-results/pdf.png' })
   await page.getByRole('button', { name: 'New chat' }).click()

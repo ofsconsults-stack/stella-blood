@@ -19,8 +19,11 @@ echo "::notice title=$(uname -s) app::$answer"
 grep -q Paris <<< "$answer" || { echo "Error: expected Paris in the answer"; exit 1; }
 
 # The window must open and still be there after a while.
+# In a group of its own (-m), so that the app and its screen end together. What stays open would keep the build waiting.
+set -m
 ${screen[@]+"${screen[@]}"} "$app" "$model" & pid=$!
+set +m
 sleep 15
 kill -0 $pid 2>/dev/null || { echo "Error: the app closed by itself"; exit 1; }
-kill $pid
+kill -- -$pid
 echo "::notice title=$(uname -s) window::stayed open for 15 seconds"

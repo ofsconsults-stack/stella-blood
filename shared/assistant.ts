@@ -156,9 +156,10 @@ export class Assistant {
       onBegin(begun)
       const outcome = await work({
         messages: begun.messages.map((message, i, all) => (i < all.length - 1 || attached.length === 0 ? message
-          : { ...message, content: [message.content, textsOf(attached, model.context)].filter(Boolean).join('\n\n'), ...(pictures.length > 0 && { pictures }) })),
+          : { ...message, content: [textsOf(attached, model.context), question].filter(Boolean).join('\n\n'), ...(pictures.length > 0 && { pictures }) })),
         // A guide helps every model, also those that can't use tools.
-        skills: pickSkills(question, await this.#skills(), recent).filter((skill) => model.canUseTools || skill.guide),
+        // Words like "this file" mean what is attached, not Stella's own folder.
+        skills: pickSkills(question, await this.#skills(), recent).filter((skill) => (model.canUseTools || skill.guide) && !(attached.some(({ text }) => text) && skill.name === 'files' && !/\b(save|write|create|make|export)\b/i.test(question))),
         hostFor: this.hostFor, approve: (tool, text) => this.#approve('chat', tool, text), rounds: CHAT_ROUNDS, stopped, onStep: onSteps,
         generate: async (messages, tools) => {
           if (stopped()) return STOPPED
