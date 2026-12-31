@@ -18,11 +18,26 @@ headless engine written in Blood, in one process, with no local servers.
 
 Phase 0 decides whether Blood stays. It passes when all of these are true:
 
-- [ ] The C interface test passes on Windows and Linux.
-- [ ] A normal model and a K2 model give the same text through Blood as through llama.cpp directly.
-- [ ] Blood adds less than 10% to the generation time.
+- [x] The C interface test passes on Windows and Linux.
+- [x] A normal model and a K2 model give the same text through Blood as through llama.cpp directly.
+- [x] Blood adds less than 10% to the generation time.
 - [ ] The benchmark runs on a real arm64 Android phone.
 - [ ] Tokens stream into React in a Tauri window and in a React Native screen.
+
+Measured on GitHub's machines on 2026-12-31, 2 threads, tokens per second:
+
+| System | Engine | Model | llama.cpp directly | Through Blood | Difference in time |
+|---|---|---|---|---|---|
+| Windows | upstream | K2 Horizon 0.9B | 54.9 | 54.2 | +1.1% |
+| Windows | K2 fork | K2 Horizon 0.9B | 32.0 | 31.4 | +1.9% |
+| Windows | upstream | stories15M | 1779 | 1809 | -1.7% |
+| Windows | K2 fork | stories15M | 986 | 950 | +3.8% |
+| Linux | upstream | K2 Horizon 0.9B | 48.7 | 49.0 | -0.6% |
+| Linux | K2 fork | K2 Horizon 0.9B | 45.0 | 45.0 | -0.1% |
+| Linux | upstream | stories15M | 1719 | 1704 | +0.8% |
+| Linux | K2 fork | stories15M | 1382 | 1386 | -0.3% |
+
+Differences of a few percent are noise. Each engine ran on its own machine, so compare along a row, not between engines.
 
 If Blood fails, Rust takes its place behind the same C interface (`core/engine/stella_core.h`).
 
