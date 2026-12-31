@@ -10,7 +10,7 @@
     "frontendDist": "../dist"
   },
   "app": {
-    "windows": [{ "title": "Stella", "width": 1000, "height": 760, "minWidth": 380, "minHeight": 480 }],
+    "windows": [{ "title": "Stella", "width": 1000, "height": 760, "minWidth": 380, "minHeight": 480, "dragDropEnabled": false }],
     "security": {
       "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'"
     }
