@@ -98,10 +98,12 @@ test('a long reply can be stopped at once, and the chat goes on', async () => {
   await ask('What is the capital of Italy? Answer in one short sentence.')
 })
 
-test('a long reply ends without an error', async () => {
+test('a long reply arrives whole', async () => {
   await page.getByRole('button', { name: 'New chat' }).click()
-  const answer = await ask('Write a very long story about a dragon, at least two thousand words.')
-  const thoughts = await page.getByTestId('reply').last().locator('details p').textContent({ timeout: 1000 }).catch(() => '')
-  notice('Long reply', `${answer.length} characters of answer, ${thoughts?.length} of thoughts. ${await lastFootnote()}. Starts: ${answer.slice(0, 150)} Ends: ${answer.slice(-150)}`)
-  expect(answer.length).toBeGreaterThan(200)
+  // Small models refuse to write long stories, but they do count.
+  const answer = await ask('Count from 1 to 100. Write every number and skip none.')
+  notice('Long reply', `${await lastFootnote()}. Ends: ${answer.slice(-100)}`)
+  const numbers = (answer.match(/\d+/g) ?? []).map(Number)
+  const run = Array.from({ length: 100 }, (_, i) => i + 1).join()
+  expect(numbers.join()).toContain(run)
 })
