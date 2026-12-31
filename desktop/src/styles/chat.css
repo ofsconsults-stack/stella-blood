@@ -1,0 +1,60 @@
+.turns, .bottom > *, .notice { width: 100%; max-width: 48rem; margin-inline: auto; }
+.notice { margin-bottom: 1rem; }
+.turns { display: grid; gap: 2.25rem; }
+.welcome { min-height: 100%; display: grid; place-content: center; justify-items: center; gap: 0.9rem; text-align: center; }
+.welcome > .star { margin-bottom: 0.5rem; }
+.welcome > p { max-width: 30rem; color: var(--soft); }
+.welcome progress { width: min(22rem, 80vw); }
+.ideas { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.6rem; max-width: 40rem; margin-top: 0.4rem; }
+
+article { display: grid; gap: 1rem; min-width: 0; }
+.question { justify-self: end; max-width: 85%; padding: 0.6rem 1rem; background: var(--tint); border-radius: 1.1rem 1.1rem 0.3rem 1.1rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.reply { min-width: 0; overflow-wrap: anywhere; display: grid; gap: 0.5rem; }
+.answer { min-width: 0; line-height: 1.65; max-width: 72ch; }
+.answer > * + * { margin-top: 0.8rem; }
+.answer :is(ul, ol) { padding-left: 1.5rem; }
+.answer ul { list-style: disc; }
+.answer ol { list-style: decimal; }
+.answer :is(h1, h2, h3, h4) { font-size: 1.1rem; font-weight: 650; }
+.answer pre { overflow-x: auto; padding: 0.8rem 1rem; background: var(--raised); border: 1px solid var(--line); border-radius: var(--round); }
+.answer code { font: 0.9em/1.5 ui-monospace, 'Cascadia Mono', Consolas, monospace; }
+details { color: var(--soft); font-size: 0.9rem; }
+summary { cursor: pointer; width: fit-content; border-radius: 0.25rem; padding-block: 0.35rem; }
+details p { margin-top: 0.4rem; }
+.reply details p { padding-left: 0.9rem; border-left: 2px solid var(--violet); white-space: pre-wrap; }
+.waiting { display: flex; align-items: center; gap: 0.6rem; color: var(--soft); }
+.dots { display: inline-flex; gap: 0.25rem; }
+.dots i { width: 0.4rem; height: 0.4rem; border-radius: 50%; background: var(--violet); animation: glow 1.2s ease-in-out infinite; }
+.dots i:nth-child(2) { animation-delay: 0.15s; }
+.dots i:nth-child(3) { animation-delay: 0.3s; }
+.learned { display: flex; align-items: center; flex-wrap: wrap; gap: 0.4rem; color: var(--soft); font-size: 0.9rem; }
+.reply-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 0.6rem; }
+.copy { margin-left: -0.65rem; font-size: 0.85rem; }
+.footnote { color: var(--soft); font-size: 0.85rem; }
+
+.bottom { padding: 0 var(--gutter); }
+.bottom > :last-child { margin-bottom: 1rem; }
+.composer { display: grid; gap: 0.2rem; padding: 0.5rem; background: var(--raised); border: 1px solid var(--edge); border-radius: 1.2rem; }
+.composer:focus-within { border-color: var(--violet); box-shadow: 0 0 0 1px var(--violet); }
+.composer textarea { field-sizing: content; max-height: min(12rem, 35dvh); resize: none; padding: 0.45rem 0.6rem; background: none; border: 0; outline: none; }
+.composer-foot { display: flex; align-items: center; gap: 0.5rem; }
+.think { position: relative; display: inline-flex; align-items: center; gap: 0.4rem; min-height: var(--touch); padding: 0.2rem 0.75rem; border-radius: var(--round); color: var(--soft); font-size: 0.9rem; cursor: pointer; white-space: nowrap; }
+.think:hover { background: var(--tint); }
+.think:has(:checked) { background: var(--tint); color: var(--violet); font-weight: 600; }
+.think:has(:focus-visible) { outline: 2px solid var(--violet); }
+.where-it-goes { display: flex; align-items: center; gap: 0.35rem; margin-left: auto; color: var(--soft); font-size: 0.8rem; line-height: 1.25; }
+.choose { display: flex; width: fit-content; }
+.approval { margin-bottom: 0.6rem; padding: 0.9rem 1rem; display: grid; gap: 0.7rem; background: var(--raised); border: 2px solid var(--violet); border-radius: 1.1rem; }
+.approval p { overflow-wrap: anywhere; max-height: min(9rem, 25dvh); overflow-y: auto; white-space: pre-wrap; }
+
+.star { flex: none; }
+.star-think .lit { fill: var(--violet); }
+.star-think .shade { fill: var(--violet-shade); }
+.star-speak .lit { fill: var(--green-lit); }
+.star-speak .shade { fill: color-mix(in oklab, var(--green-lit) 72%, black); }
+.star g { transition: opacity 300ms; }
+.star[data-mood='thinking'] .star-speak, .star[data-mood='writing'] .star-think { opacity: 0.3; }
+.star[data-mood='thinking'] .star-think, .star[data-mood='writing'] .star-speak { animation: glow 1.4s ease-in-out infinite; }
+.star[data-mood='loading'] g { animation: glow 1.8s ease-in-out infinite; }
+.star[data-mood='loading'] .star-speak { animation-delay: -0.9s; }
+@keyframes glow { 50% { opacity: 0.4; } }

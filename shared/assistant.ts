@@ -7,6 +7,7 @@ import { teamwork } from './agent/team.ts'
 import { work, type Message, type Outcome, type Reply, type Step } from './agent/work.ts'
 import type { AppHost, Begun, ReplyEvent } from './host.ts'
 import { Hub } from './hub.ts'
+import { Models } from './models/models.ts'
 
 const AGENT = 'You are a background agent of Stella, a personal assistant. Work on the goal by yourself with your tools, one step at a time. The user can\'t answer questions. When you are done, write the result for the user, briefly and with the facts you found. If something failed, say so. Never make up a result.'
 const CHAT_ROUNDS = 5
@@ -17,7 +18,6 @@ const STOPPED: Reply = { thought: '', answer: '', calls: [], forgot: 0, done: { 
 interface Ask {
   chatId: number | null
   question: string
-  canUseTools: boolean
   thinkLonger: boolean
   /** Skills that the last reply used. */
   recent: string[]
@@ -36,6 +36,7 @@ type Open = Approval & { answer(yes: boolean): void }
 export class Assistant {
   readonly agents: Agents
   readonly hub: Hub
+  readonly models: Models
   #host: AppHost
   #queue: ModelQueue
   #stopped = false
@@ -47,6 +48,7 @@ export class Assistant {
     this.#host = host
     this.hub = new Hub(host, skills)
     this.#queue = new ModelQueue(() => host.stop())
+    this.models = new Models(host, (job) => this.#queue.chat(job))
     this.agents = new Agents(host, (agent, onStep, stopped) => this.#runAgent(agent, onStep, stopped), async () => {
       this.#refuse('agent')
       await this.#queue.stopAgent()
@@ -55,7 +57,7 @@ export class Assistant {
 
   async load() {
     // A broken plugin or server must not hide the agents.
-    const results = await Promise.allSettled([this.hub.load(), this.agents.load()])
+    const results = await Promise.allSettled([this.hub.load(), this.agents.load(), this.models.load()])
     const failed = results.find((result) => result.status === 'rejected')
     if (failed) throw failed.reason
   }
@@ -113,21 +115,23 @@ export class Assistant {
     return this.hub.all().find((s) => s.name === skill)!.skill!.operations[operation]!(this.hostFor(skill), args)
   }
 
-  ask({ chatId, question, canUseTools, thinkLonger, recent, onBegin, onRound, onEvent, onSteps }: Ask): Promise<Outcome> {
+  ask({ chatId, question, thinkLonger, recent, onBegin, onRound, onEvent, onSteps }: Ask): Promise<Outcome> {
     this.#stopped = false
     const stopped = () => this.#stopped
     return this.#queue.chat(async () => {
+      const model = this.models.current()
+      if (!model) throw new Error('Choose a model first.')
       const begun = await this.#host.begin(chatId, question)
       onBegin(begun)
       const outcome = await work({
         messages: begun.messages,
         // A guide helps every model, also those that can't use tools.
-        skills: pickSkills(question, this.hub.skills(), recent).filter((skill) => canUseTools || skill.guide),
+        skills: pickSkills(question, this.hub.skills(), recent).filter((skill) => model.canUseTools || skill.guide),
         hostFor: this.hostFor, approve: (tool, text) => this.#approve('chat', tool, text), rounds: CHAT_ROUNDS, stopped, onStep: onSteps,
         generate: async (messages, tools) => {
           if (stopped()) return STOPPED
           onRound()
-          return this.#host.generate(messages, tools, thinkLonger, onEvent)
+          return this.models.generate(messages, tools, thinkLonger && model.canThinkLonger, onEvent)
         },
       })
       await this.#host.finish(begun.turn, outcome)
@@ -142,7 +146,7 @@ export class Assistant {
   }
 
   #runAgent({ goal, role: name }: AgentData, onStep: (steps: Step[]) => void, stopped: () => boolean): Promise<Outcome> {
-    const generate = (messages: Message[], tools: object[]) => this.#queue.agent(async () => (stopped() ? STOPPED : this.#host.generate(messages, tools, false, () => {})))
+    const generate = (messages: Message[], tools: object[]) => this.#queue.agent(async () => (stopped() ? STOPPED : this.models.generate(messages, tools, false, () => {})))
     // An agent that starts agents could go on for ever.
     const skills = this.hub.skills().filter((skill) => !skill.needs.includes('agents'))
     const all = this.hub.roles()

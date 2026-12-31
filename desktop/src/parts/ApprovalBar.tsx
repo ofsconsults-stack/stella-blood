@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import type { Assistant } from '../../shared/assistant.ts'
+import type { Assistant } from '../../../shared/assistant.ts'
 
 export function ApprovalBar({ assistant, onProblem }: { assistant: Assistant; onProblem(error: unknown): void }) {
   const list = useSyncExternalStore(assistant.subscribe, assistant.approvals)
@@ -10,10 +10,10 @@ export function ApprovalBar({ assistant, onProblem }: { assistant: Assistant; on
     // A new key for each question, so that screen readers read it out.
     <div className="approval" role="alert" key={first.id}>
       <p><strong>{first.by === 'agent' ? 'An agent asks: ' : 'Stella asks: '}</strong>{first.question}</p>
-      <div>
+      <div className="actions">
         <button type="button" className="main-action" onClick={() => decide(true)}>Allow once</button>
-        <button type="button" className="quiet" onClick={() => decide(true, true)}>Always allow this tool</button>
-        <button type="button" className="quiet" onClick={() => decide(false)}>Don't allow</button>
+        <button type="button" className="secondary" onClick={() => decide(true, true)}>Always allow this tool</button>
+        <button type="button" className="secondary" onClick={() => decide(false)}>Don't allow</button>
       </div>
     </div>
   )

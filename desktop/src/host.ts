@@ -2,15 +2,8 @@ import type { Done, Step } from '../../shared/agent/work.ts'
 import { nativeHost, type AppHost, type Learned, type Memory, type Model, type SavedChat, type SavedTurn } from '../../shared/host.ts'
 
 export type { Done, Learned, Memory, Model, SavedChat, SavedTurn, Step }
-
 /** What the window asks of the Rust side: see src-tauri/src/main.rs and rust/app. */
-export interface Host extends AppHost {
-  /** Opens the last used model, if there is one. */
-  start(): Promise<Model | null>
-  /** Lets the user pick a file. Null if they changed their mind. */
-  chooseModel(): Promise<Model | null>
-  openLink(url: string): Promise<void>
-}
+export type Host = AppHost
 
 export async function getHost(): Promise<Host> {
   // A plain browser has no Rust side. Development builds then get a pretend one, releases never do.
@@ -18,15 +11,20 @@ export async function getHost(): Promise<Host> {
   const { invoke, Channel } = await import('@tauri-apps/api/core')
   const { openUrl } = await import('@tauri-apps/plugin-opener')
   const { fetch } = await import('@tauri-apps/plugin-http')
+  const channel = (onEvent?: (event: never) => void) => {
+    const events = new Channel<never>()
+    if (onEvent) events.onmessage = onEvent
+    return events
+  }
   return {
-    ...nativeHost((command, args, onEvent) => {
-      const events = new Channel<never>()
-      if (onEvent) events.onmessage = onEvent
-      return invoke('call', { command: { command, ...args }, events })
-    }),
+    ...nativeHost((command, args, onEvent) => invoke('call', { command: { command, ...args }, events: channel(onEvent) })),
     platform: 'desktop',
     start: () => invoke('start'),
     chooseModel: () => invoke('choose_model'),
+    connectCloud: (provider, access) => invoke('connect_cloud', { provider, access }),
+    disconnectCloud: (provider) => invoke('disconnect_cloud', { provider }),
+    cloudModels: (provider) => invoke('cloud_models', { provider }),
+    cloudGenerate: (question, onEvent) => invoke('cloud_generate', { question, events: channel(onEvent) }),
     openLink: (url) => openUrl(url),
     // A redirect could lead to an address that no skill declared.
     fetch: (url, init) => fetch(url, { ...init, maxRedirections: 0, connectTimeout: 15_000, signal: AbortSignal.timeout(30_000) }),

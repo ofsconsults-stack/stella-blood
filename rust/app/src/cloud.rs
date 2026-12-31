@@ -210,7 +210,7 @@ fn read_models(provider: &str, json: &Value) -> Vec<CloudModel> {
             "openai" => small.starts_with("gpt-5") || small.starts_with("gpt-6") || small.starts_with('o'),
             "google" => small.starts_with("gemini-"),
             // Others may refuse a setting that they don't know, so it is only offered where they say so.
-            _ => has("reasoning_effort").or(has("reasoning")).unwrap_or(entry["reasoning"]["supported_efforts"].is_array()),
+            _ => has("reasoning_effort") == Some(true) || has("reasoning") == Some(true) || entry["reasoning"]["supported_efforts"].is_array(),
         };
         let tools = has("tools").or(entry["capabilities"]["tools"]["supported"].as_bool());
         let tools = tools.unwrap_or(servers.is_empty() || servers.iter().any(|server| server["supports_tools"] == true));

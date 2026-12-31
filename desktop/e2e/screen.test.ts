@@ -30,14 +30,14 @@ test('Escape stops a reply, and the chat goes on', async ({ page }) => {
   await page.getByLabel(box).fill('Again')
   await page.getByRole('button', { name: 'Send' }).click()
   await expect(page.getByTestId('footnote')).toHaveCount(2)
-  await page.getByRole('button', { name: 'New chat' }).click()
+  await page.getByRole('navigation').getByRole('button', { name: 'New chat' }).click()
   await expect(page.getByRole('heading', { name: 'What can I do for you?' })).toBeVisible()
 })
 
 test('the star is whole', async ({ page }) => {
   await page.goto('/')
-  await expect(page.locator('header .star path')).toHaveCount(4)
-  for (const path of await page.locator('header .star path').all()) await expect(path).toBeVisible()
+  await expect(page.locator('.brand .star path')).toHaveCount(4)
+  for (const path of await page.locator('.brand .star path').all()) await expect(path).toBeVisible()
 })
 
 test('Shift+Enter makes a new line, and an empty message is not sent', async ({ page }) => {
@@ -51,7 +51,7 @@ test('Shift+Enter makes a new line, and an empty message is not sent', async ({ 
 
 test('problems are explained', async ({ page }) => {
   await page.goto('/?empty&fail')
-  await page.getByRole('button', { name: 'Open a model' }).click()
+  await page.getByRole('button', { name: 'Open a file' }).click()
   await expect(page.getByRole('alert')).toHaveText('This file is not a complete GGUF model.')
   await page.goto('/')
   await page.getByLabel(box).fill('fail')
@@ -114,6 +114,8 @@ test('memories can be undone, added, changed and forgotten', async ({ page }) =>
   await expect(memories.first()).toContainText('I play the piano')
   await page.getByRole('button', { name: 'Forget: My name is Ada' }).click()
   await expect(memories).toHaveCount(1)
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(memories).toHaveCount(2)
 })
 
 test('in a small window the chats are behind a button', async ({ page }) => {
@@ -121,7 +123,7 @@ test('in a small window the chats are behind a button', async ({ page }) => {
   await page.goto('/')
   const chat = page.getByRole('button', { name: 'Names for a grey cat', exact: true })
   await expect(chat).toBeHidden()
-  await page.getByRole('button', { name: 'Chats' }).click()
+  await page.getByRole('button', { name: 'Menu' }).click()
   await chat.click()
   await expect(chat).toBeHidden()
   await expect(page.locator('.answer')).toHaveText('Ash, Misty or Pebble.')
@@ -148,7 +150,7 @@ test('an agent works in the background and lets the chat go first', async ({ pag
   await list.getByRole('button', { name: 'Agents' }).click()
   await page.getByLabel('Goal for a new agent').fill('Report the weather in Lagos')
   await page.getByRole('button', { name: 'Start agent' }).click()
-  await expect(list.getByRole('button', { name: 'Agents (1 active)' })).toBeVisible()
+  await expect(list.getByRole('button', { name: /Agents.*1 active/ })).toBeVisible()
   await list.getByRole('button', { name: 'New chat' }).click()
   await page.getByLabel(box).fill('Hello')
   await page.keyboard.press('Enter')
@@ -159,6 +161,7 @@ test('an agent works in the background and lets the chat go first', async ({ pag
   await expect(agent.getByRole('status')).toHaveText('Done')
   await expect(agent).toContainText('I looked it up: Lagos')
   await agent.getByRole('button', { name: 'Delete' }).click()
+  await agent.getByRole('button', { name: 'Delete for good' }).click()
   await expect(agent).toHaveCount(0)
 })
 
@@ -205,6 +208,7 @@ test('a server is found and added, and its tools ask before each use', async ({ 
   await expect(page.getByTestId('footnote')).toContainText('Stopped')
   await open(page, 'Hub')
   await added.getByRole('button', { name: 'Remove' }).click()
+  await added.getByRole('button', { name: 'Remove server' }).click()
   await expect(added).toHaveCount(0)
 })
 
@@ -248,3 +252,163 @@ test('a plugin adds a guide and a role, and a broken one is refused', async ({ p
   await expect(agent).not.toContainText('Every day')
   await expect(agent.getByRole('status')).toHaveText('Done')
 })
+
+test('the first model is downloaded and opened', async ({ page }) => {
+  await page.goto('/?empty')
+  await expect(page.getByRole('heading', { name: 'Choose a model to start' })).toBeVisible()
+  await page.getByRole('button', { name: /^Download / }).click()
+  await expect(page.getByRole('progressbar')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'What can I do for you?' })).toBeVisible()
+  await expect(page.getByLabel(box)).toBeFocused()
+})
+
+test('local models are loaded, unloaded, paused, deleted and found', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByLabel(box)).toBeVisible()
+  await open(page, 'Models')
+  const mine = page.getByRole('region', { name: 'Your models' })
+  const first = mine.getByRole('listitem', { name: 'Pretend-1B-Q4_K_M' })
+  const other = mine.getByRole('listitem', { name: 'Other-4B-Q4_K_M' })
+  await expect(first).toContainText('In use')
+  await first.getByRole('button', { name: 'Unload' }).click()
+  await expect(first).not.toContainText('In use')
+  await expect(page.locator('header')).toContainText('Choose a model')
+  await other.getByRole('button', { name: 'Load' }).click()
+  await expect(other).toContainText('In use')
+  await expect(page.locator('header')).toContainText('Other-4B')
+  // A file of the user is only taken off the list.
+  await expect(other.getByRole('button', { name: /^Take off the list/ })).toBeVisible()
+  await mine.getByRole('button', { name: 'Delete Half-9B-Q4_K_M' }).click()
+  await mine.getByRole('button', { name: 'Keep' }).click()
+  await mine.getByRole('button', { name: 'Delete Half-9B-Q4_K_M' }).click()
+  await mine.getByRole('button', { name: 'Delete for good' }).click()
+  await expect(mine.getByRole('listitem', { name: 'Half-9B-Q4_K_M' })).toHaveCount(0)
+
+  await page.getByLabel('Search for models').fill('test')
+  await page.getByRole('button', { name: 'Search', exact: true }).click()
+  const found = page.getByRole('region', { name: 'Find more' })
+  await expect(found.getByRole('listitem', { name: 'maker/Odd-7B-GGUF' })).toContainText("can't run")
+  await found.getByRole('button', { name: 'Show files' }).click()
+  await expect(found.getByText('mmproj')).toHaveCount(0)
+  await expect(found.locator('.files li').nth(1)).toContainText('Too big')
+  await found.getByRole('button', { name: 'Download Test-3B-Q4_K_M.gguf' }).click()
+  const loading = mine.getByRole('listitem', { name: 'Test-3B-Q4_K_M' })
+  await loading.getByRole('button', { name: 'Pause' }).click()
+  await expect(loading).toContainText('paused')
+  await loading.getByRole('button', { name: 'Go on' }).click()
+  await expect(loading.getByRole('button', { name: 'Load' })).toBeVisible()
+  await expect(other).toContainText('In use')
+})
+
+test('a cloud provider is connected, used and disconnected', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByLabel(box)).toBeVisible()
+  await expect(page.getByText('Stays on this device')).toBeVisible()
+  await open(page, 'Models')
+  await page.getByRole('radio', { name: 'Cloud' }).check()
+  await page.getByLabel('Search providers').fill('groq')
+  const offer = page.getByRole('listitem', { name: 'Groq' })
+  await offer.getByRole('button', { name: 'Connect Groq' }).click()
+  await offer.getByLabel('API key').fill('wrong')
+  await offer.getByRole('button', { name: 'Connect', exact: true }).click()
+  await expect(offer.getByRole('alert')).toHaveText('The provider refused this key.')
+  await offer.getByLabel('API key').fill('right')
+  await offer.getByRole('button', { name: 'Connect', exact: true }).click()
+  const connected = page.getByRole('region', { name: 'Connected' }).getByRole('listitem', { name: 'Groq' })
+  await expect(connected).toContainText('80 models')
+  await connected.getByText('Choose a model').click()
+  await connected.getByLabel('Search the models of Groq').fill('cloud 77')
+  await connected.getByRole('button', { name: /^Cloud 77/ }).click()
+  await expect(connected).toContainText('Using Cloud 77')
+
+  await open(page, 'New chat')
+  await expect(page.getByText('This chat is sent to Groq')).toBeVisible()
+  await page.getByLabel(box).fill('Hello')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.answer')).toHaveText('Hello from groq/cloud-77.')
+  // Back to the local one, which is still in memory.
+  await page.locator('header').getByRole('button', { name: /Cloud 77/ }).click()
+  const sheet = page.getByRole('dialog', { name: 'Choose a model' })
+  await expect(sheet.getByRole('button', { name: /^Cloud 1/ }).first()).toBeVisible()
+  await sheet.getByRole('button', { name: /Pretend-1B/ }).click()
+  await expect(page.getByText('Stays on this device')).toBeVisible()
+  await open(page, 'Models')
+  await page.getByRole('radio', { name: 'Cloud' }).check()
+  await connected.getByRole('button', { name: 'Disconnect Groq' }).click()
+  await connected.getByRole('button', { name: 'Delete the key' }).click()
+  await expect(connected).toHaveCount(0)
+})
+
+test('Escape closes the list of models, and the keyboard returns to its button', async ({ page }) => {
+  await page.goto('/')
+  const button = page.locator('header').getByRole('button', { name: /Pretend model/ })
+  await button.click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(button).toBeFocused()
+})
+
+test('colors and text size are kept', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByLabel(box)).toBeVisible()
+  await open(page, 'Settings')
+  await page.getByRole('radio', { name: 'Dark' }).check()
+  await page.getByRole('radio', { name: 'Largest' }).check()
+  await page.reload()
+  await expect(page.getByLabel(box)).toBeVisible()
+  expect(await page.evaluate(() => [document.documentElement.style.colorScheme, getComputedStyle(document.documentElement).fontSize])).toEqual(['dark', '20px'])
+})
+
+/** Every page at every size, in both themes. Set PICTURES to a folder to look at them. */
+const SIZES = { phone: [375, 667], landscape: [812, 375], tablet: [768, 1024], laptop: [1366, 768], desktop: [1920, 1080], ultrawide: [3440, 1440] } as const
+for (const [size, [width, height]] of Object.entries(SIZES)) {
+  for (const theme of ['light', 'dark'] as const) {
+    test(`every page fits a ${size} in the ${theme} theme`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+      await page.setViewportSize({ width, height })
+      await page.goto('/')
+      await expect(page.getByLabel(box)).toBeVisible()
+      const check = async (name: string) => {
+        if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/${name}-${size}-${theme}.png` })
+        const problems = await page.evaluate(() => {
+          const found: string[] = []
+          const main = document.querySelector('main')!
+          if (document.documentElement.scrollWidth > innerWidth || main.scrollWidth > main.clientWidth) found.push('wider than the window')
+          const least = innerWidth < 768 ? 44 : 38
+          for (const element of document.querySelectorAll<HTMLElement>('button, select, input, textarea')) {
+            const box = element.getBoundingClientRect()
+            if (!element.checkVisibility({ visibilityProperty: true }) || box.width < 2 || element.matches('.switch, .choice input, .hidden, .chat-row *, .composer textarea, [type=file]')) continue
+            const what = element.getAttribute('aria-label') ?? element.textContent ?? ''
+            if (box.height < least - 0.5) found.push(`"${what}" is only ${box.height} high`)
+            if (!element.closest('.sidebar') && (box.left < 0 || box.right > innerWidth + 0.5)) found.push(`"${what}" is cut off`)
+            if (!(element.getAttribute('aria-label') || element.textContent || (element as HTMLInputElement).labels?.length)) found.push(`${element.outerHTML.slice(0, 80)} has no name`)
+          }
+          return found
+        })
+        expect(problems, name).toEqual([])
+      }
+      const go = async (name: string) => {
+        if (width < 768) await page.getByRole('button', { name: 'Menu' }).click()
+        await open(page, name)
+      }
+      await check('welcome')
+      await page.getByLabel(box).fill('What is the weather in Lagos?')
+      await page.keyboard.press('Enter')
+      await expect(page.getByTestId('footnote')).toBeVisible()
+      await page.getByLabel(box).fill('Hello')
+      await page.keyboard.press('Enter')
+      await expect(page.getByTestId('footnote')).toHaveCount(2)
+      await check('chat')
+      if (width < 768) { await page.getByRole('button', { name: 'Menu' }).click(); await page.waitForTimeout(300); await check('menu'); await page.keyboard.press('Escape') }
+      for (const name of ['Models', 'Skills', 'Hub', 'Agents', 'Memory', 'Settings']) {
+        await go(name)
+        await expect(page.getByRole('heading', { name, exact: true, level: 2 })).toBeVisible()
+        await check(name.toLowerCase())
+        if (name === 'Models') { await page.getByRole('radio', { name: 'Cloud' }).check(); await check('cloud') }
+      }
+      await page.locator('.model-button').click()
+      await check('picker')
+    })
+  }
+}

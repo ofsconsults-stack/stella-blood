@@ -6,7 +6,12 @@ import type { ServerAddress } from './mcp/client.ts'
 export interface Learned { memory: { id: number; text: string }; replaced: string | null }
 export interface Begun { chat: number; turn: number; learned: Learned[]; messages: Message[] }
 export interface ReplyEvent { kind: 'thought' | 'answer'; text: string }
-export interface Model { name: string; context: number; canThinkLonger: boolean; canUseTools: boolean }
+/** A local model in memory. */
+export interface Model { id: string; name: string; context: number; canThinkLonger: boolean; canUseTools: boolean }
+/** `own` is a file in Stella's own folder, `partial` a download that has not ended. */
+export interface LocalModel { id: string; name: string; size: number; own: boolean; partial: boolean }
+export interface CloudModel { id: string; name: string; context: number; canThinkLonger: boolean; canUseTools: boolean; free: boolean }
+export interface CloudQuestion { provider: string; model: string; messages: Message[]; tools: object[]; thinkLonger: boolean }
 export interface SavedChat { id: number; title: string; updated: number }
 export interface SavedTurn { id: number; question: string; thought: string; answer: string; steps: Step[]; done: Done | null }
 export interface Memory { id: number; text: string }
@@ -23,6 +28,25 @@ export interface AppHost extends AgentStore {
   /** Saves the reply to a question. */
   finish(turn: number, reply: { thought: string; answer: string; steps: Step[]; done: Done }): Promise<void>
   stop(): Promise<void>
+  /** Opens a model that was given when Stella was started. */
+  start(): Promise<Model | null>
+  /** Opens the model that was used last. */
+  openLast(): Promise<Model | null>
+  /** Lets the user pick a file and opens it. Null if they changed their mind. */
+  chooseModel(): Promise<Model | null>
+  models(): Promise<LocalModel[]>
+  openModel(id: string): Promise<Model>
+  closeModel(): Promise<void>
+  deleteModel(id: string): Promise<void>
+  /** False if it was stopped before the end. */
+  download(name: string, url: string, sha256: string, onProgress: (progress: { done: number; total: number }) => void): Promise<boolean>
+  stopDownload(name: string): Promise<void>
+  /** Checks a key and saves it where no skill and no page can read it. Returns the provider's models. */
+  connectCloud(provider: string, access: { key: string; address: string }): Promise<CloudModel[]>
+  disconnectCloud(provider: string): Promise<void>
+  cloudModels(provider: string): Promise<CloudModel[]>
+  cloudGenerate(question: CloudQuestion, onEvent: (event: ReplyEvent) => void): Promise<Reply>
+  openLink(url: string): Promise<void>
   chats(search: string): Promise<SavedChat[]>
   turns(chatId: number): Promise<SavedTurn[]>
   renameChat(id: number, title: string): Promise<void>
@@ -71,12 +95,19 @@ export function fromBase64(text: string): Uint8Array {
 }
 
 /** What `rust/app` does in the same way on every device. */
-export function nativeHost(call: Call): Omit<AppHost, 'platform' | 'fetch' | 'secret' | 'setSecret' | 'addServer' | 'removeServer' | 'askServer'> {
+export function nativeHost(call: Call): Omit<AppHost, 'platform' | 'start' | 'chooseModel' | 'connectCloud' | 'disconnectCloud' | 'cloudModels' | 'cloudGenerate' | 'openLink' | 'fetch' | 'secret' | 'setSecret' | 'addServer' | 'removeServer' | 'askServer'> {
   return {
     begin: (chatId, question) => call('begin', { chatId, question }),
     generate: (messages, tools, thinkLonger, onEvent) => call('generate', { messages, tools, thinkLonger }, onEvent),
     finish: (turn, { thought, answer, steps, done }) => call('finish', { turn, thought, answer, steps, done }),
     stop: () => call('stop'),
+    openLast: () => call('open_last'),
+    models: () => call('models'),
+    openModel: (id) => call('open_model', { id }),
+    closeModel: () => call('close_model'),
+    deleteModel: (id) => call('delete_model', { id }),
+    download: (name, url, sha256, onProgress) => call('download', { name, url, sha256 }, onProgress),
+    stopDownload: (name) => call('stop_download', { name }),
     chats: (search) => call('chats', { search }),
     turns: (id) => call('turns', { id }),
     renameChat: (id, title) => call('rename_chat', { id, title }),

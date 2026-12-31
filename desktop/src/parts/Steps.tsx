@@ -1,4 +1,4 @@
-import type { Step } from './host.ts'
+import type { Step } from '../host.ts'
 
 const words = (name: string) => name.replaceAll('_', ' ')
 

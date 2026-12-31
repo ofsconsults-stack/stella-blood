@@ -1,12 +1,24 @@
 import type { AgentData } from '../../shared/agent/agents.ts'
-import type { AddedServer } from '../../shared/host.ts'
+import type { AddedServer, CloudModel, LocalModel } from '../../shared/host.ts'
 import type { Host, Memory, SavedTurn } from './host.ts'
 
 /** For working on the screen in a browser. Add ?fail, ?empty or ?slow to the address to see those cases. */
 const flags = new URLSearchParams(location.search)
-const model = { name: 'Pretend model', context: 4096, canThinkLonger: true, canUseTools: true }
+const model = { id: 'Pretend-1B-Q4_K_M.gguf', name: 'Pretend model', context: 4096, canThinkLonger: true, canUseTools: true }
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 let stopped = false
+const stops = new Set<string>()
+const accounts = new Map<string, CloudModel[]>()
+let local: LocalModel[] = flags.has('empty') ? [] : [
+  { id: model.id, name: model.id, size: 666e6, own: true, partial: false },
+  { id: 'C:/Models/Other-4B-Q4_K_M.gguf', name: 'Other-4B-Q4_K_M.gguf', size: 2.7e9, own: false, partial: false },
+  { id: 'Half-9B-Q4_K_M.gguf', name: 'Half-9B-Q4_K_M.gguf', size: 1.2e9, own: true, partial: true },
+]
+const openModel = async (id: string) => {
+  await wait(300)
+  if (id.startsWith('Broken')) throw 'This file is not a complete GGUF model.'
+  return { ...model, id, name: id === model.id ? model.name : id.split('/').at(-1)!.replace(/-Q.*/, '') }
+}
 const agents = new Map<number, AgentData>()
 let lastId = 100
 const DAY = 86_400_000
@@ -33,9 +45,42 @@ And a [link](https://example.com).`
 
 export const pretendHost: Host = {
   platform: 'desktop',
-  async start() {
+  async start() { return null },
+  async openLast() {
     await wait(flags.has('slow') ? 3000 : 50)
     return flags.has('empty') ? null : model
+  },
+  async models() { return local.map((m) => ({ ...m })) },
+  openModel,
+  async closeModel() {},
+  async deleteModel(id) { local = local.filter((m) => m.id !== id) },
+  async download(name, _url, _sha256, onProgress) {
+    stops.delete(name)
+    const before = local.find((m) => m.name === name)
+    for (let part = before ? 4 : 1; part <= 10; part++) {
+      await wait(flags.has('slow') ? 1500 : 120)
+      const stop = stops.has(name)
+      local = [...local.filter((m) => m.name !== name), { id: name, name, size: part * 50e6, own: true, partial: part < 10 }]
+      if (stop) return false
+      onProgress({ done: part * 50e6, total: 500e6 })
+    }
+    return true
+  },
+  async stopDownload(name) { stops.add(name) },
+  async connectCloud(provider, { key }) {
+    await wait(200)
+    if (key === 'wrong') throw 'The provider refused this key.'
+    const models = Array.from({ length: 80 }, (_, i): CloudModel => ({ id: `${provider}/cloud-${i + 1}`, name: `Cloud ${i + 1}`, context: 200_000, canThinkLonger: i % 2 === 0, canUseTools: true, free: i === 1 }))
+    accounts.set(provider, models)
+    return models
+  },
+  async disconnectCloud(provider) { accounts.delete(provider) },
+  async cloudModels(provider) { return accounts.get(provider)! },
+  async cloudGenerate(question, onEvent) {
+    await wait(100)
+    const answer = `Hello from ${question.model}.`
+    onEvent({ kind: 'answer', text: answer })
+    return { thought: '', answer, calls: [], forgot: 0, done: { tokens: 5, seconds: 1, stopped: false, cutShort: false } }
   },
   async chooseModel() {
     await wait(300)
@@ -85,6 +130,15 @@ export const pretendHost: Host = {
   },
   async finish(id, reply) { Object.assign(saved.flatMap((c) => c.turns).find((t) => t.id === id)!, reply) },
   async fetch(url) {
+    if (url.includes('huggingface.co/api/models?')) return Response.json([
+      { id: 'maker/Test-3B-GGUF', downloads: 12_345, gated: false, gguf: { architecture: 'llama', chat_template: 'tool_call' } },
+      { id: 'maker/Odd-7B-GGUF', downloads: 99, gated: false, gguf: { architecture: 'strange' } },
+    ])
+    if (url.includes('huggingface.co')) {
+      const file = (path: string, size: number) => ({ path, size, lfs: { oid: 'ab' } })
+      return Response.json(url.includes('Test-3B') ? [file('Test-3B-Q4_K_M.gguf', 1.9e9), file('Test-3B-Q8_0.gguf', 9e9), file('mmproj-F16.gguf', 9e8)]
+        : [file('K2-Horizon-1B-Q4_K_M.gguf', 666e6), file('Qwen3.5-2B-Q4_K_M.gguf', 1.28e9), file('LFM2.5-1.2B-Instruct-Q4_K_M.gguf', 731e6), file('Qwen3.5-4B-Q4_K_M.gguf', 2.7e9)])
+    }
     if (url.includes('registry')) return Response.json({ servers: [{ server: { name: 'x/echo', title: 'Echo', description: 'Says things again', remotes: [{ type: 'streamable-http', url: 'https://echo.example/mcp', headers: [{ name: 'Authorization', description: 'Your key', isRequired: true }] }] } }] })
     if (url.includes('geocoding')) return Response.json({ results: [{ name: 'Lagos', country: 'Nigeria', latitude: 6, longitude: 3 }] })
     return Response.json({
