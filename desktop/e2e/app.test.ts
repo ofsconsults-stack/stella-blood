@@ -36,7 +36,8 @@ async function launch(...args: string[]) {
     browser = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`)
     page = browser.contexts()[0]!.pages()[0]!
     await expect(page.getByRole('heading', { name: 'Stella', exact: true })).toBeVisible()
-    opened = Date.now() - start
+    // By the clock of the page, because connecting takes Playwright longer than the app needs.
+    opened = Math.round(await page.evaluate(() => performance.timeOrigin + (performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? NaN))) - start
   }).toPass({ timeout: 60_000, intervals: [100] })
   await connected.catch((error) => { explain(output); throw error })
 }
@@ -219,7 +220,7 @@ test('it is light', async () => {
     $size = { param($list) [math]::Round(($list | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB) }
     $own = Get-Process -Id ${app.pid}; "Stella and its model $(& $size $own) MB, its window $(& $size (Get-Process -Id ($ids | Where-Object { $_ -ne ${app.pid} }))) MB, $($ids.Count) processes"`
   const { stdout } = spawnSync('powershell', ['-NoProfile', '-Command', script], { encoding: 'utf8', timeout: 60_000 })
-  notice('Weight', `${stdout.trim()}. The window was ready ${opened} ms after the start.`)
+  notice('Weight', `${stdout.trim()}. The window showed its first words ${opened} ms after the start.`)
   expect(stdout).toContain('processes')
 })
 
