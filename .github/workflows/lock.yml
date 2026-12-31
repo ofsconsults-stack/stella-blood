@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: |
-          cargo metadata --format-version 1 > /dev/null
+          bash tools/ci/explain.sh cargo metadata --format-version 1 --no-deps > /dev/null && bash tools/ci/explain.sh cargo update --workspace
           git add Cargo.lock
           git diff --cached --quiet && exit 0
           git config user.name "github-actions[bot]"
