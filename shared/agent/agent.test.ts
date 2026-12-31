@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { SkillHost } from '../../contracts/skill.ts'
+import type { IndexedSkill, SkillHost } from '../../contracts/skill.ts'
 import { Agents, type AgentData } from './agents.ts'
-import { pickSkills, type IndexedSkill } from './pick.ts'
+import { pickSkills } from './pick.ts'
 import { ModelQueue } from './queue.ts'
+import { readPlan, teamwork } from './team.ts'
 import { checkArguments, work, type Call, type Message, type Reply } from './work.ts'
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -12,7 +13,7 @@ const reply = (answer: string, calls: Call[] = [], stopped = false): Reply => ({
 
 let runs = 0
 const weather: IndexedSkill = {
-  name: 'weather', description: '', keywords: ['weather', 'how hot'], hosts: [], needs: [],
+  name: 'weather', description: '', keywords: ['weather', 'how hot'], hosts: [], needs: [], uses: [], group: 'x', platforms: ['desktop'],
   skill: {
     name: 'weather',
     tools: { today: { description: 'Gets the weather', parameters: { city: { type: 'string', description: 'City' }, days: { type: 'number', description: 'Days', optional: true } } } },
@@ -31,17 +32,17 @@ test('only skills that fit the request are picked', () => {
 })
 
 test('arguments are converted and checked', () => {
-  const { parameters } = weather.skill.tools.today!
+  const { parameters } = weather.skill!.tools.today!
   assert.deepEqual(checkArguments({ city: ' Lagos ', days: '1,000', extra: 1 }, parameters), { ok: { city: 'Lagos', days: 1000 } })
   assert.match((checkArguments({ days: 3 }, parameters) as { wrong: string }).wrong, /"city" must be a string/)
   assert.match((checkArguments({ city: 'x', days: 'many' }, parameters) as { wrong: string }).wrong, /"days" must be a number/)
 })
 
-async function play(replies: Reply[], rounds = 5) {
+async function play(replies: Reply[], rounds = 5, skills = [weather], approve = async (_tool: string, _question: string) => true) {
   const seen: { messages: Message[]; tools: number }[] = []
   runs = 0
   const outcome = await work({
-    messages: [{ role: 'user', content: 'q' }], skills: [weather], host, rounds, stopped: () => false,
+    messages: [{ role: 'user', content: 'q' }], skills, hostFor: () => host, approve, rounds, stopped: () => false,
     async generate(messages, tools) { seen.push({ messages: [...messages], tools: tools.length }); return replies.shift()! },
   })
   return { outcome, seen }
@@ -99,7 +100,7 @@ test('agents run one by one, can be stopped, and survive a restart', async () =>
     async deleteAgent(id: number) { saved.delete(id) },
   }
   let together = 0
-  const agents = new Agents(store, async (goal, onStep, stopped) => {
+  const agents = new Agents(store, async ({ goal }, onStep, stopped) => {
     assert.equal(++together, 1)
     for (let i = 0; i < (goal === 'long' ? 100 : 2) && !stopped(); i++) await wait(5)
     together--
@@ -107,7 +108,7 @@ test('agents run one by one, can be stopped, and survive a restart', async () =>
     onStep([])
     return { thought: '', answer: `did ${goal}`, steps: [], forgot: 0, done: reply('').done }
   }, async () => {})
-  for (const goal of ['a', 'bad', 'long']) await agents.start(goal)
+  for (const goal of ['a', 'bad', 'long']) await agents.start({ goal })
   await wait(80)
   assert.deepEqual(agents.list().map((a) => a.status), ['working', 'failed', 'done'])
   await agents.stop(3)
@@ -120,5 +121,59 @@ test('agents run one by one, can be stopped, and survive a restart', async () =>
   assert.equal(later.list().at(-1)!.status, 'stopped')
   await later.remove(1)
   assert.equal(saved.has(1), false)
-  await assert.rejects(later.start('  '), /needs a goal/)
+  await assert.rejects(later.start({ goal: '  ' }), /needs a goal/)
+})
+
+test('a guide goes with the request and brings its tools', async () => {
+  const guide: IndexedSkill = { name: 'packing', description: '', keywords: ['pack for'], hosts: [], needs: [], uses: ['weather'], group: 'x', platforms: ['desktop'], guide: 'Check the weather first.' }
+  const picked = pickSkills('What should I pack for Lagos?', [weather, sums, guide])
+  assert.deepEqual(picked.map((skill) => skill.name), ['weather', 'packing'])
+  const { seen } = await play([reply('A hat.')], 5, picked)
+  assert.equal(seen[0]!.messages[0]!.content, 'q\n\nHow to do this well:\nCheck the weather first.')
+  assert.equal(seen[0]!.tools, 1)
+})
+
+test('nothing that asks first runs without a yes', async () => {
+  const asking: IndexedSkill = { ...weather, skill: { ...weather.skill!, tools: { today: { ...weather.skill!.tools.today!, asks: ({ city }) => (city === 'Lagos' ? 'Sure?' : undefined) } } } }
+  const asked: string[] = []
+  const no = async (tool: string, question: string) => { asked.push(`${tool} ${question}`); return false }
+  const { outcome } = await play([reply('', [call('Lagos')]), reply('', [call('Accra')]), reply('ok')], 5, [asking], no)
+  assert.deepEqual(asked, ['weather_today Sure?'])
+  assert.deepEqual(outcome.steps.map((step) => step.ok), [false, true])
+  assert.equal(runs, 1)
+})
+
+test('an agent repeats, but catches up only once, and not after it was stopped', async () => {
+  const saved = new Map<number, AgentData>()
+  let count = 0
+  const store = { async agents() { return [] }, async saveAgent(id: number | null, data: AgentData) { saved.set(id ??= 1, structuredClone(data)); return id }, async deleteAgent() {} }
+  const agents = new Agents(store, async () => ({ thought: '', answer: `run ${++count}`, steps: [], forgot: 0, done: reply('').done }), async () => {})
+  await agents.start({ goal: 'watch', every: 60, role: 'Researcher' })
+  await wait(5)
+  const start = Date.now()
+  await agents.tick(start + 10 * 60_000)
+  await agents.tick(start + 5.5 * 3_600_000)
+  await wait(5)
+  await agents.tick(start + 5.6 * 3_600_000)
+  await wait(5)
+  assert.equal(count, 2)
+  assert.ok(Math.abs(saved.get(1)!.due! - start - 6 * 3_600_000) < 1000)
+  await agents.stop(1)
+  assert.equal(saved.get(1)!.result, 'run 2')
+  await agents.tick(start + 100 * 3_600_000)
+  await wait(5)
+  assert.equal(count, 2)
+})
+
+test('a team plans, passes results on, and puts them together', async () => {
+  assert.deepEqual(readPlan('Here is the plan:\n1. **Find** prices\n2) Compare\n- Report'), ['Find prices', 'Compare', 'Report'])
+  const contexts: string[] = []
+  const outcome = await teamwork({
+    goal: 'g', stopped: () => false, onStep: () => {},
+    async ask(question) { return reply(question.startsWith('Split') ? '1. a\n2. b' : `all: ${question.includes('did a') && question.includes('did b')}`) },
+    async part(goal, context) { contexts.push(context); return { thought: '', answer: `did ${goal}`, steps: [], forgot: 0, done: reply('').done } },
+  })
+  assert.equal(outcome.answer, 'all: true')
+  assert.ok(contexts[1]!.includes('did a') && !contexts[0]!.includes('did'))
+  assert.equal(outcome.done.tokens, 40)
 })

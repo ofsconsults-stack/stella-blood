@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
 const box = 'Message to Stella'
 
@@ -160,4 +160,91 @@ test('an agent works in the background and lets the chat go first', async ({ pag
   await expect(agent).toContainText('I looked it up: Lagos')
   await agent.getByRole('button', { name: 'Delete' }).click()
   await expect(agent).toHaveCount(0)
+})
+
+const open = (page: Page, name: string) => page.getByRole('navigation', { name: 'Chats' }).getByRole('button', { name, exact: true }).click()
+
+test('a server is found and added, and its tools ask before each use', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByLabel(box)).toBeVisible()
+  await open(page, 'Hub')
+  await page.getByLabel('Search for servers').fill('echo')
+  await page.getByRole('button', { name: 'Search', exact: true }).click()
+  await page.getByRole('region', { name: 'Find a server' }).getByRole('button', { name: 'Add', exact: true }).click()
+  await page.getByLabel('Authorization').fill('secret')
+  await page.getByRole('button', { name: 'Add with these keys' }).click()
+  const added = page.getByRole('region', { name: 'Your servers' }).getByRole('listitem', { name: 'Echo' })
+  await expect(added).toContainText('1 tool')
+
+  const ask = async () => {
+    await open(page, 'New chat')
+    await page.getByLabel(box).fill('Use echo')
+    await page.keyboard.press('Enter')
+  }
+  await ask()
+  const question = page.getByRole('alert')
+  await expect(question).toContainText('Let Echo run "say" with {"text":"hi"}?')
+  await question.getByRole('button', { name: 'Don\'t allow' }).click()
+  await expect(page.locator('.answer')).toContainText('The user said no')
+  await expect(page.getByRole('button', { name: 'Send' })).toBeVisible()
+  await ask()
+  await question.getByRole('button', { name: 'Always allow this tool' }).click()
+  await expect(page.locator('.answer')).toContainText('echo hi')
+  await expect(page.getByRole('button', { name: 'Send' })).toBeVisible()
+  await ask()
+  await expect(page.locator('.answer')).toContainText('echo hi')
+  await expect(question).toHaveCount(0)
+
+  await open(page, 'Skills')
+  await page.getByRole('region', { name: 'Always allowed' }).getByRole('button', { name: 'Ask again' }).click()
+  await ask()
+  await expect(question).toBeVisible()
+  // Stopping also answers the question.
+  await page.getByRole('button', { name: 'Stop' }).click()
+  await expect(question).toHaveCount(0)
+  await expect(page.getByTestId('footnote')).toContainText('Stopped')
+  await open(page, 'Hub')
+  await added.getByRole('button', { name: 'Remove' }).click()
+  await expect(added).toHaveCount(0)
+})
+
+test('a skill can be turned off, and keys are saved', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByLabel(box)).toBeVisible()
+  await open(page, 'Skills')
+  await page.getByLabel('Search skills').fill('weather')
+  await page.getByLabel('Weather', { exact: true }).uncheck()
+  await page.getByLabel('Search skills').fill('virustotal')
+  await page.getByLabel('VirusTotal API key').fill('abc')
+  await page.getByRole('button', { name: 'Save key' }).click()
+  await expect(page.getByText('The VirusTotal API key is saved.')).toBeVisible()
+  await page.getByLabel('Search skills').fill('smart home')
+  await page.getByLabel('Connect').selectOption('Philips Hue')
+  await page.getByLabel('Bridge IP address').fill('10.0.0.2')
+  await open(page, 'New chat')
+  await page.getByLabel(box).fill('What is the weather in Lagos?')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.answer')).toContainText('pretend reply')
+})
+
+test('a plugin adds a guide and a role, and a broken one is refused', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByLabel(box)).toBeVisible()
+  await open(page, 'Hub')
+  const file = (content: string) => ({ name: 'p.json', mimeType: 'application/json', buffer: Buffer.from(content) })
+  await page.getByLabel('Add a plugin').setInputFiles(file('{}'))
+  await expect(page.getByRole('alert')).toContainText('This plugin has no name.')
+  await page.getByLabel('Add a plugin').setInputFiles(file(JSON.stringify({ name: 'Farm', description: 'For farmers', version: '1', guides: [{ name: 'Soil', description: 'About soil', keywords: ['soil'], guide: 'Ask for the pH.' }], roles: [{ name: 'Farmer', description: 'Knows crops', instructions: 'Be practical.' }] })))
+  await expect(page.getByRole('listitem', { name: 'Farm' })).toContainText('1 guide, 1 agent role')
+  await open(page, 'Agents')
+  await page.getByLabel('Role').selectOption('Farmer')
+  await page.getByLabel('Repeat').selectOption('Every day')
+  await page.getByLabel('Goal for a new agent').fill('Look at my crops')
+  await page.getByRole('button', { name: 'Start agent' }).click()
+  const agent = page.getByRole('listitem', { name: 'Look at my crops' })
+  await expect(agent).toContainText('Farmer · Every day, next')
+  await expect(agent.getByRole('status')).toHaveText('Done')
+  await agent.getByRole('button', { name: 'Stop repeating' }).click()
+  await expect(agent).not.toContainText('Every day')
+  await expect(agent.getByRole('status')).toHaveText('Done')
 })

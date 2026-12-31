@@ -57,7 +57,6 @@ pub fn info() -> crate::Result<Info> {
         memory_free: system.available_memory(),
         running_for: System::uptime().unwrap_or_default(),
         disks: disks
-            .list()
             .iter()
             .filter(|disk| disk.total_space() > 0)
             .map(|disk| Disk { name: disk.mount_point().display().to_string(), size: disk.total_space(), free: disk.available_space() })

@@ -1,9 +1,9 @@
 name: typescript
 on:
   push:
-    paths: ["contracts/**", "desktop/**", "trading/**", "package*.json", "tsconfig.json", ".github/workflows/typescript.yml"]
+    paths: ["contracts/**", "desktop/**", "shared/**", "skills/**", "tools/**", "trading/**", "package*.json", "tsconfig.json", ".github/workflows/typescript.yml"]
   pull_request:
-    paths: ["contracts/**", "desktop/**", "trading/**", "package*.json", "tsconfig.json", ".github/workflows/typescript.yml"]
+    paths: ["contracts/**", "desktop/**", "shared/**", "skills/**", "tools/**", "trading/**", "package*.json", "tsconfig.json", ".github/workflows/typescript.yml"]
 
 permissions:
   contents: read

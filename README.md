@@ -76,8 +76,13 @@ npm run e2e -w desktop
 
 ### Add a skill
 
-1. Make `desktop/skills/<name>/` with a `SKILL.md` and a `skill.ts`. Copy a small one, such as `space_station`.
-2. In `SKILL.md`, list the `keywords` that call for it and every internet address (`hosts`) it needs. The app blocks all others.
-3. Run `npm run skills`, add a test to `skills.test.ts`, and run `npm test`. `npm run live:skills` asks the real services.
+Skills are in `skills/<group>/<name>/`, for all apps together.
+
+1. Write a `SKILL.md`: `description`, `keywords` that call for it, and `platforms`. No other skill may have the same keyword.
+2. A guide is finished with that: its text, up to 1500 characters, goes to the model with the request. `uses` names skills whose tools it needs.
+3. A tool also has a `skill.ts`. List every internet address (`hosts`) and every other part of the app (`needs`) that it uses. The app blocks all other addresses. Give a tool `asks` if it deletes something or sends data that the user might not expect.
+4. Run `npm run skills`, add a test to `skills/skills.test.ts`, and run `npm test`. `npm run live:skills` asks the real services.
+
+Plugins and MCP servers are added on the Hub page of the app. The format of a plugin is in `shared/plugins.ts`.
 
 The app itself needs Rust and the engine libraries. `.github/workflows/desktop.yml` builds and tests it on Windows.

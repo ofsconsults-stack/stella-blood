@@ -1,0 +1,834 @@
+{
+ "old": [
+  "builtin/auto_heal",
+  "builtin/browser_control",
+  "builtin/calendar_scheduler",
+  "builtin/call_screening",
+  "builtin/circuit_assembler",
+  "builtin/claude_code",
+  "builtin/cmd_control",
+  "builtin/code_helper",
+  "builtin/computer_control",
+  "builtin/computer_settings",
+  "builtin/daily_briefing",
+  "builtin/desktop_control",
+  "builtin/dynamic_skill",
+  "builtin/file_controller",
+  "builtin/flight_finder",
+  "builtin/game_updater",
+  "builtin/geospatial_globe",
+  "builtin/google_workspace",
+  "builtin/kill_process",
+  "builtin/mobile_autopilot",
+  "builtin/open_app",
+  "builtin/pdf_document",
+  "builtin/presentation_builder",
+  "builtin/ram_hogs",
+  "builtin/reminder",
+  "builtin/rollback",
+  "builtin/screen_process",
+  "builtin/send_message",
+  "builtin/skill_forge",
+  "builtin/smart_organizer",
+  "builtin/spotify_controller",
+  "builtin/spreadsheet_builder",
+  "builtin/system_diagnostics",
+  "builtin/upload_video",
+  "builtin/weather_report",
+  "builtin/web_search",
+  "builtin/word_document",
+  "builtin/youtube_video",
+  "desktop/activity_suggester",
+  "desktop/ai_tweet",
+  "desktop/anatomy",
+  "desktop/anatomy_3d_modeling",
+  "desktop/api_anything",
+  "desktop/backend_architect",
+  "desktop/biology_research",
+  "desktop/brainstorming",
+  "desktop/branding_design",
+  "desktop/ceo_advisor",
+  "desktop/cfo_advisor",
+  "desktop/check_current_stock_prices",
+  "desktop/chemistry_research",
+  "desktop/circuit_schematic",
+  "desktop/classroom_explanation",
+  "desktop/coding",
+  "desktop/copywriter",
+  "desktop/country_info",
+  "desktop/crm_tracker",
+  "desktop/crypto_live_price",
+  "desktop/cto_advisor",
+  "desktop/currency_exchange",
+  "desktop/cve_lookup",
+  "desktop/dependency_manager",
+  "desktop/device_cleanup",
+  "desktop/doc_forensics",
+  "desktop/document_ops",
+  "desktop/docx",
+  "desktop/domain_intel",
+  "desktop/earthquake_monitor",
+  "desktop/email_enricher",
+  "desktop/engineering_design",
+  "desktop/flights_specific_area",
+  "desktop/forex_watcher",
+  "desktop/gdpr_compliance",
+  "desktop/gif_search",
+  "desktop/gitlab_create_branch",
+  "desktop/guitar_lyrics",
+  "desktop/habit_tracker",
+  "desktop/hash_cracker",
+  "desktop/hostile_intent",
+  "desktop/hummingbot_backtest",
+  "desktop/hummingbot_installer",
+  "desktop/hummingbot_live_trade",
+  "desktop/hummingbot_paper_trade",
+  "desktop/hummingbot_strategy_learn",
+  "desktop/internet_speed_test",
+  "desktop/lead_finder",
+  "desktop/live_cricket_scores",
+  "desktop/make_stickman_dance_when",
+  "desktop/malware_analysis",
+  "desktop/market_analysis",
+  "desktop/market_intelligence",
+  "desktop/market_prediction",
+  "desktop/math_research",
+  "desktop/mcp-builder",
+  "desktop/media_streams",
+  "desktop/medicine_research",
+  "desktop/memory_inspector",
+  "desktop/network_audit",
+  "desktop/news_headlines",
+  "desktop/news_summarizer",
+  "desktop/news_watcher",
+  "desktop/nvidia_api",
+  "desktop/okr_planner",
+  "desktop/openalice_portfolio",
+  "desktop/openalice_research_workflow",
+  "desktop/openalice_trading_journal",
+  "desktop/openbb_market_data",
+  "desktop/openbb_options_data",
+  "desktop/openbb_technical_analysis",
+  "desktop/openmaic_classroom",
+  "desktop/osint_sweep",
+  "desktop/outreach_orchestrator",
+  "desktop/pdf",
+  "desktop/pentest_lab",
+  "desktop/physics_research",
+  "desktop/polymarket_watcher",
+  "desktop/presentation_ops",
+  "desktop/pricing_strategy",
+  "desktop/process_commit",
+  "desktop/product_manager",
+  "desktop/public_api_browser",
+  "desktop/qa_engineer",
+  "desktop/rea",
+  "desktop/research_methodology",
+  "desktop/research_synthesist",
+  "desktop/saas_metrics",
+  "desktop/sample_skill",
+  "desktop/security_engineer",
+  "desktop/self_evolution",
+  "desktop/seo_specialist",
+  "desktop/show_gif",
+  "desktop/skill-creator",
+  "desktop/skill_add",
+  "desktop/skill_build",
+  "desktop/skill_catalog",
+  "desktop/skill_update",
+  "desktop/smart_device_manager",
+  "desktop/smart_home_providers",
+  "desktop/smart_home_service",
+  "desktop/smart_home_storage",
+  "desktop/soc2_compliance",
+  "desktop/social",
+  "desktop/sop_creator",
+  "desktop/sound_check",
+  "desktop/space_facts",
+  "desktop/spotify_mcp",
+  "desktop/stella_knowledge",
+  "desktop/stella_marketing",
+  "desktop/stella_multi_agent",
+  "desktop/stella_oversight",
+  "desktop/stella_oversight_integrated",
+  "desktop/stella_security",
+  "desktop/stella_security_integrated",
+  "desktop/stella_teaching",
+  "desktop/stella_trading",
+  "desktop/stella_trading_orderflow",
+  "desktop/stella_voice",
+  "desktop/stella_watch",
+  "desktop/system_monitor_ascii",
+  "desktop/system_time",
+  "desktop/theme_tokens",
+  "desktop/top_performer_tracker",
+  "desktop/tracks_international_space_station",
+  "desktop/wallet_connector",
+  "desktop/weather_live",
+  "desktop/web-search",
+  "desktop/whale_watcher_cex",
+  "desktop/whale_watcher_dex",
+  "desktop/wireless_audit",
+  "desktop/world_watch",
+  "desktop/writing",
+  "desktop/writing_plans",
+  "desktop/writing_skills",
+  "desktop/xlsx",
+  "mobile/activity_suggester",
+  "mobile/ai_tweet",
+  "mobile/anatomy",
+  "mobile/api_design",
+  "mobile/architecture_review",
+  "mobile/audit_compliance",
+  "mobile/backend_architect",
+  "mobile/battery_optimizer",
+  "mobile/brainstorming",
+  "mobile/breacher",
+  "mobile/budget_planner",
+  "mobile/c_level_advisory",
+  "mobile/cash_flow_projection",
+  "mobile/ceo_advisor",
+  "mobile/cfo_advisor",
+  "mobile/ci_cd_generator",
+  "mobile/classroom_explanation",
+  "mobile/clinical_evidence",
+  "mobile/cloud_ai_provider_api_reference",
+  "mobile/code_review",
+  "mobile/code_tutor",
+  "mobile/coding",
+  "mobile/community_engagement",
+  "mobile/competitive_analysis",
+  "mobile/contact_manager",
+  "mobile/copywriting",
+  "mobile/crypto",
+  "mobile/cto_advisor",
+  "mobile/currency",
+  "mobile/daily_weather_report",
+  "mobile/database_schema",
+  "mobile/dcf_valuation",
+  "mobile/design_critique",
+  "mobile/device_control",
+  "mobile/device_info",
+  "mobile/docx_document_processing",
+  "mobile/dracnmap",
+  "mobile/email_client",
+  "mobile/email_enricher",
+  "mobile/email_intelligence",
+  "mobile/email_triage",
+  "mobile/evidence_synthesis",
+  "mobile/executive_coaching",
+  "mobile/fact_check",
+  "mobile/feature_prioritization",
+  "mobile/financial_model",
+  "mobile/fitness_tracking",
+  "mobile/gdpr",
+  "mobile/geofence_manager",
+  "mobile/gif_search",
+  "mobile/habit_tracker",
+  "mobile/infoga",
+  "mobile/internet_speed_test",
+  "mobile/lead_finder",
+  "mobile/lesson_planner",
+  "mobile/literature_review",
+  "mobile/location",
+  "mobile/malware_analysis",
+  "mobile/market_research",
+  "mobile/mcp_server_builder",
+  "mobile/mcp_tool_caller",
+  "mobile/media_stream",
+  "mobile/meeting_prep",
+  "mobile/meeting_summarizer",
+  "mobile/modeling_3d",
+  "mobile/morning_routine",
+  "mobile/network_audit",
+  "mobile/network_diagnostics",
+  "mobile/nmap",
+  "mobile/okr",
+  "mobile/okr_tracking",
+  "mobile/openmaic_classroom",
+  "mobile/osint_sweep",
+  "mobile/outreach",
+  "mobile/pdf_processing",
+  "mobile/pentagi_orchestrator",
+  "mobile/pentest_lab",
+  "mobile/prd",
+  "mobile/prd_writer",
+  "mobile/pricing_strategy",
+  "mobile/product_roadmap",
+  "mobile/proposal_writer",
+  "mobile/qa_engineer",
+  "mobile/quiz_generator",
+  "mobile/rang3r",
+  "mobile/recon_dog",
+  "mobile/recon_spider",
+  "mobile/red_hawk",
+  "mobile/refactor",
+  "mobile/research_synthesist",
+  "mobile/risk_assessment",
+  "mobile/risk_management",
+  "mobile/roadmap",
+  "mobile/route_planner",
+  "mobile/saas_metrics",
+  "mobile/security_engineer",
+  "mobile/sensor_reader",
+  "mobile/sentiment_analysis",
+  "mobile/seo_audit",
+  "mobile/seo_optimizer",
+  "mobile/skill_creator",
+  "mobile/sms_manager",
+  "mobile/soc2",
+  "mobile/social_media_planner",
+  "mobile/sop",
+  "mobile/sound_check",
+  "mobile/space_facts",
+  "mobile/sports_analysis",
+  "mobile/stella_knowledge",
+  "mobile/stella_marketing",
+  "mobile/stella_multi_agent",
+  "mobile/stella_security",
+  "mobile/stella_trading",
+  "mobile/storage_analyzer",
+  "mobile/strategic_planning",
+  "mobile/striker",
+  "mobile/system_time",
+  "mobile/task_management",
+  "mobile/termux_manager",
+  "mobile/test_generator",
+  "mobile/threat_model",
+  "mobile/ui_audit",
+  "mobile/user_stories",
+  "mobile/valuation",
+  "mobile/vulnerability_scan",
+  "mobile/weather",
+  "mobile/web_search",
+  "mobile/weekly_planning",
+  "mobile/weekly_weather_forecast",
+  "mobile/writing",
+  "mobile/xerosploit",
+  "mobile/xlsx_spreadsheet_processing"
+ ],
+ "homes": {
+  "anatomy": [
+   "desktop/anatomy_3d_modeling"
+  ],
+  "api_design": [
+   "mobile/api_design"
+  ],
+  "app: Agents page": [
+   "desktop/stella_oversight",
+   "desktop/stella_oversight_integrated"
+  ],
+  "app: Hub page": [
+   "builtin/dynamic_skill",
+   "builtin/skill_forge",
+   "desktop/skill_add",
+   "desktop/skill_build",
+   "desktop/skill_update",
+   "mobile/mcp_tool_caller"
+  ],
+  "app: Memory page": [
+   "desktop/memory_inspector"
+  ],
+  "app: Skills page": [
+   "desktop/skill_catalog"
+  ],
+  "app: design": [
+   "desktop/sample_skill",
+   "desktop/theme_tokens"
+  ],
+  "architecture": [
+   "desktop/backend_architect",
+   "mobile/architecture_review",
+   "mobile/backend_architect"
+  ],
+  "background_agent": [
+   "desktop/stella_multi_agent",
+   "mobile/stella_multi_agent"
+  ],
+  "biology": [
+   "desktop/biology_research"
+  ],
+  "brainstorming": [
+   "desktop/brainstorming",
+   "mobile/brainstorming"
+  ],
+  "branding": [
+   "desktop/branding_design"
+  ],
+  "budget": [
+   "mobile/budget_planner"
+  ],
+  "business_metrics": [
+   "desktop/saas_metrics",
+   "mobile/dcf_valuation",
+   "mobile/saas_metrics",
+   "mobile/valuation"
+  ],
+  "chemistry": [
+   "desktop/chemistry_research"
+  ],
+  "ci_pipelines": [
+   "mobile/ci_cd_generator"
+  ],
+  "coaching": [
+   "mobile/executive_coaching"
+  ],
+  "code_review": [
+   "mobile/code_review"
+  ],
+  "coding": [
+   "builtin/code_helper",
+   "desktop/coding",
+   "mobile/coding",
+   "mobile/refactor"
+  ],
+  "compliance": [
+   "desktop/soc2_compliance",
+   "mobile/audit_compliance",
+   "mobile/soc2"
+  ],
+  "computer": [
+   "builtin/ram_hogs",
+   "builtin/system_diagnostics",
+   "desktop/device_cleanup",
+   "desktop/system_monitor_ascii",
+   "mobile/device_info",
+   "mobile/storage_analyzer"
+  ],
+  "contacts": [
+   "desktop/crm_tracker",
+   "mobile/contact_manager"
+  ],
+  "copywriting": [
+   "desktop/copywriter",
+   "mobile/copywriting"
+  ],
+  "crypto": [
+   "desktop/crypto_live_price",
+   "desktop/top_performer_tracker",
+   "desktop/whale_watcher_dex",
+   "mobile/crypto"
+  ],
+  "currency": [
+   "desktop/currency_exchange",
+   "mobile/currency"
+  ],
+  "daily_briefing": [
+   "builtin/daily_briefing"
+  ],
+  "database_design": [
+   "mobile/database_schema"
+  ],
+  "design_review": [
+   "mobile/design_critique",
+   "mobile/ui_audit"
+  ],
+  "domain": [
+   "desktop/domain_intel"
+  ],
+  "drawing": [
+   "desktop/anatomy",
+   "desktop/make_stickman_dance_when",
+   "mobile/anatomy",
+   "mobile/modeling_3d"
+  ],
+  "earthquakes": [
+   "desktop/earthquake_monitor"
+  ],
+  "email_triage": [
+   "mobile/email_triage"
+  ],
+  "engineering_design": [
+   "builtin/circuit_assembler",
+   "desktop/circuit_schematic",
+   "desktop/engineering_design"
+  ],
+  "explain": [
+   "desktop/classroom_explanation",
+   "mobile/classroom_explanation"
+  ],
+  "fact_check": [
+   "mobile/fact_check"
+  ],
+  "file_check": [
+   "desktop/doc_forensics",
+   "desktop/malware_analysis",
+   "mobile/malware_analysis"
+  ],
+  "files": [
+   "builtin/file_controller",
+   "builtin/spreadsheet_builder",
+   "builtin/word_document",
+   "desktop/document_ops",
+   "desktop/docx",
+   "desktop/xlsx",
+   "mobile/docx_document_processing",
+   "mobile/xlsx_spreadsheet_processing"
+  ],
+  "finance_lead": [
+   "desktop/cfo_advisor",
+   "mobile/cash_flow_projection",
+   "mobile/cfo_advisor",
+   "mobile/financial_model"
+  ],
+  "fitness": [
+   "mobile/fitness_tracking"
+  ],
+  "flights": [
+   "builtin/flight_finder",
+   "desktop/flights_specific_area"
+  ],
+  "github": [
+   "desktop/gitlab_create_branch",
+   "desktop/process_commit"
+  ],
+  "habits": [
+   "desktop/habit_tracker",
+   "mobile/habit_tracker"
+  ],
+  "ideas": [
+   "desktop/activity_suggester",
+   "mobile/activity_suggester"
+  ],
+  "later: PDF": [
+   "builtin/pdf_document",
+   "desktop/pdf",
+   "mobile/pdf_processing"
+  ],
+  "later: accounts through the Hub": [
+   "builtin/calendar_scheduler",
+   "builtin/google_workspace",
+   "builtin/send_message",
+   "builtin/spotify_controller",
+   "builtin/upload_video",
+   "builtin/youtube_video",
+   "desktop/spotify_mcp",
+   "mobile/email_client"
+  ],
+  "later: cloud models": [
+   "desktop/nvidia_api",
+   "mobile/cloud_ai_provider_api_reference"
+  ],
+  "later: computer control": [
+   "builtin/browser_control",
+   "builtin/claude_code",
+   "builtin/cmd_control",
+   "builtin/computer_control",
+   "builtin/computer_settings",
+   "builtin/desktop_control",
+   "builtin/game_updater",
+   "builtin/kill_process",
+   "builtin/open_app",
+   "builtin/reminder",
+   "builtin/screen_process",
+   "builtin/smart_organizer",
+   "desktop/dependency_manager"
+  ],
+  "later: lyrics with a license": [
+   "desktop/guitar_lyrics"
+  ],
+  "later: phone": [
+   "builtin/call_screening",
+   "builtin/mobile_autopilot",
+   "mobile/battery_optimizer",
+   "mobile/device_control",
+   "mobile/geofence_manager",
+   "mobile/sensor_reader",
+   "mobile/sms_manager",
+   "mobile/termux_manager"
+  ],
+  "later: self-improvement": [
+   "desktop/self_evolution"
+  ],
+  "later: trading lab": [
+   "desktop/hummingbot_backtest",
+   "desktop/hummingbot_installer",
+   "desktop/hummingbot_live_trade",
+   "desktop/hummingbot_paper_trade",
+   "desktop/hummingbot_strategy_learn",
+   "desktop/openbb_options_data",
+   "desktop/stella_trading",
+   "desktop/stella_trading_orderflow",
+   "desktop/wallet_connector",
+   "desktop/whale_watcher_cex",
+   "mobile/stella_trading"
+  ],
+  "later: updates and repair": [
+   "builtin/auto_heal",
+   "builtin/rollback"
+  ],
+  "later: voice": [
+   "desktop/sound_check",
+   "desktop/stella_voice",
+   "mobile/sound_check"
+  ],
+  "later: world map": [
+   "desktop/world_watch"
+  ],
+  "lesson_plan": [
+   "desktop/stella_teaching",
+   "mobile/lesson_planner"
+  ],
+  "market_analysis": [
+   "desktop/market_analysis",
+   "desktop/market_intelligence",
+   "desktop/market_prediction",
+   "desktop/openalice_research_workflow"
+  ],
+  "market_research": [
+   "desktop/stella_marketing",
+   "mobile/competitive_analysis",
+   "mobile/market_research",
+   "mobile/stella_marketing"
+  ],
+  "maths": [
+   "desktop/math_research"
+  ],
+  "medicine": [
+   "desktop/medicine_research",
+   "mobile/clinical_evidence"
+  ],
+  "meetings": [
+   "mobile/meeting_prep",
+   "mobile/meeting_summarizer"
+  ],
+  "news": [
+   "desktop/news_headlines",
+   "desktop/news_summarizer",
+   "desktop/news_watcher"
+  ],
+  "notes": [
+   "desktop/stella_knowledge",
+   "mobile/stella_knowledge"
+  ],
+  "okr": [
+   "desktop/okr_planner",
+   "mobile/okr",
+   "mobile/okr_tracking"
+  ],
+  "outreach": [
+   "desktop/email_enricher",
+   "desktop/lead_finder",
+   "desktop/outreach_orchestrator",
+   "mobile/email_enricher",
+   "mobile/email_intelligence",
+   "mobile/lead_finder",
+   "mobile/outreach"
+  ],
+  "passwords": [
+   "desktop/hash_cracker"
+  ],
+  "physics": [
+   "desktop/physics_research"
+  ],
+  "pictures": [
+   "desktop/gif_search",
+   "desktop/show_gif",
+   "mobile/gif_search"
+  ],
+  "places": [
+   "builtin/geospatial_globe",
+   "mobile/location",
+   "mobile/route_planner"
+  ],
+  "planning": [
+   "desktop/writing_plans",
+   "mobile/morning_routine",
+   "mobile/weekly_planning"
+  ],
+  "prediction_markets": [
+   "desktop/polymarket_watcher"
+  ],
+  "presentations": [
+   "builtin/presentation_builder",
+   "desktop/presentation_ops"
+  ],
+  "pricing": [
+   "desktop/pricing_strategy",
+   "mobile/pricing_strategy"
+  ],
+  "privacy": [
+   "desktop/gdpr_compliance",
+   "mobile/gdpr"
+  ],
+  "procedures": [
+   "desktop/sop_creator",
+   "mobile/sop"
+  ],
+  "product_requirements": [
+   "desktop/product_manager",
+   "mobile/prd",
+   "mobile/prd_writer"
+  ],
+  "product_roadmap": [
+   "mobile/feature_prioritization",
+   "mobile/product_roadmap",
+   "mobile/roadmap"
+  ],
+  "proposals": [
+   "mobile/proposal_writer"
+  ],
+  "public_apis": [
+   "desktop/api_anything",
+   "desktop/public_api_browser"
+  ],
+  "quiz": [
+   "mobile/quiz_generator"
+  ],
+  "research_methods": [
+   "desktop/research_methodology",
+   "desktop/research_synthesist",
+   "mobile/evidence_synthesis",
+   "mobile/literature_review",
+   "mobile/research_synthesist"
+  ],
+  "reverse_engineering": [
+   "desktop/rea"
+  ],
+  "risk": [
+   "mobile/risk_assessment",
+   "mobile/risk_management"
+  ],
+  "security_review": [
+   "desktop/security_engineer",
+   "desktop/stella_security",
+   "mobile/security_engineer",
+   "mobile/stella_security",
+   "mobile/threat_model"
+  ],
+  "security_testing": [
+   "desktop/network_audit",
+   "desktop/pentest_lab",
+   "desktop/stella_security_integrated",
+   "desktop/wireless_audit",
+   "mobile/breacher",
+   "mobile/dracnmap",
+   "mobile/infoga",
+   "mobile/network_audit",
+   "mobile/nmap",
+   "mobile/pentagi_orchestrator",
+   "mobile/pentest_lab",
+   "mobile/rang3r",
+   "mobile/recon_dog",
+   "mobile/recon_spider",
+   "mobile/red_hawk",
+   "mobile/striker",
+   "mobile/xerosploit"
+  ],
+  "seo": [
+   "desktop/seo_specialist",
+   "mobile/seo_audit",
+   "mobile/seo_optimizer"
+  ],
+  "smart_home": [
+   "desktop/smart_device_manager",
+   "desktop/smart_home_providers",
+   "desktop/smart_home_service",
+   "desktop/smart_home_storage"
+  ],
+  "social_posts": [
+   "desktop/ai_tweet",
+   "desktop/social",
+   "mobile/ai_tweet",
+   "mobile/community_engagement",
+   "mobile/social_media_planner"
+  ],
+  "space_station": [
+   "desktop/space_facts",
+   "desktop/tracks_international_space_station",
+   "mobile/space_facts"
+  ],
+  "speed_test": [
+   "desktop/internet_speed_test",
+   "mobile/internet_speed_test",
+   "mobile/network_diagnostics"
+  ],
+  "sports": [
+   "desktop/live_cricket_scores",
+   "mobile/sports_analysis"
+  ],
+  "stations": [
+   "desktop/media_streams",
+   "desktop/stella_watch",
+   "mobile/media_stream"
+  ],
+  "stocks": [
+   "desktop/check_current_stock_prices",
+   "desktop/forex_watcher",
+   "desktop/openbb_market_data",
+   "desktop/openbb_technical_analysis"
+  ],
+  "strategy": [
+   "desktop/ceo_advisor",
+   "mobile/c_level_advisory",
+   "mobile/ceo_advisor",
+   "mobile/strategic_planning"
+  ],
+  "tasks": [
+   "mobile/task_management"
+  ],
+  "technology_lead": [
+   "desktop/cto_advisor",
+   "mobile/cto_advisor"
+  ],
+  "testing": [
+   "desktop/qa_engineer",
+   "mobile/qa_engineer",
+   "mobile/test_generator"
+  ],
+  "time": [
+   "desktop/system_time",
+   "mobile/system_time"
+  ],
+  "tone": [
+   "desktop/hostile_intent",
+   "mobile/sentiment_analysis"
+  ],
+  "tool_building": [
+   "desktop/mcp-builder",
+   "desktop/skill-creator",
+   "mobile/mcp_server_builder",
+   "mobile/skill_creator"
+  ],
+  "trade_journal": [
+   "desktop/openalice_portfolio",
+   "desktop/openalice_trading_journal"
+  ],
+  "tutor": [
+   "desktop/openmaic_classroom",
+   "mobile/code_tutor",
+   "mobile/openmaic_classroom"
+  ],
+  "user_stories": [
+   "mobile/user_stories"
+  ],
+  "usernames": [
+   "desktop/osint_sweep",
+   "mobile/osint_sweep"
+  ],
+  "vulnerabilities": [
+   "desktop/cve_lookup",
+   "mobile/vulnerability_scan"
+  ],
+  "weather": [
+   "builtin/weather_report",
+   "desktop/weather_live",
+   "mobile/daily_weather_report",
+   "mobile/weather",
+   "mobile/weekly_weather_forecast"
+  ],
+  "web": [
+   "builtin/web_search",
+   "desktop/web-search",
+   "mobile/web_search"
+  ],
+  "wikipedia": [
+   "desktop/country_info"
+  ],
+  "writing": [
+   "desktop/writing",
+   "desktop/writing_skills",
+   "mobile/writing"
+  ]
+ }
+}

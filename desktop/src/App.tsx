@@ -1,10 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import Markdown, { type Components } from 'react-markdown'
 import { AgentsPage } from './AgentsPage.tsx'
-import { Assistant } from './assistant.ts'
+import { Assistant } from '../../shared/assistant.ts'
+import { skills } from '../../skills/index.desktop.ts'
+import { ApprovalBar } from './ApprovalBar.tsx'
 import type { Done, Host, Learned, Model, Step } from './host.ts'
+import { HubPage } from './HubPage.tsx'
 import { MemoryPage } from './MemoryPage.tsx'
-import { Sidebar } from './Sidebar.tsx'
+import { Sidebar, type Page } from './Sidebar.tsx'
+import { SkillsPage } from './SkillsPage.tsx'
 import { Star, type Mood } from './Star.tsx'
 import { Steps } from './Steps.tsx'
 
@@ -38,13 +42,13 @@ function footnote({ done, answer, forgot, lost }: Turn): string {
 }
 
 export function App({ host }: { host: Host }) {
-  const [assistant] = useState(() => new Assistant(host))
+  const [assistant] = useState(() => new Assistant(host, skills))
   const [model, setModel] = useState<Model | null>(null)
   const [opening, setOpening] = useState(true)
   const [problem, setProblem] = useState('')
   const [chatId, setChatId] = useState<number | null>(null)
   const [version, setVersion] = useState(0)
-  const [page, setPage] = useState<'chat' | 'memory' | 'agents'>('chat')
+  const [page, setPage] = useState<Page>('chat')
   const [menu, setMenu] = useState(false)
   const [turns, setTurns] = useState<Turn[]>([])
   const [busy, setBusy] = useState(false)
@@ -76,8 +80,16 @@ export function App({ host }: { host: Host }) {
     if (started.current) return
     started.current = true
     void open(host.start)
-    assistant.agents.load().catch((error) => setNotice(text(error)))
+    assistant.load().catch((error) => setNotice(text(error)))
   })
+
+  // Agents that repeat. They only run while Stella is open and has a model.
+  useEffect(() => {
+    if (!model) return
+    const tick = () => { assistant.agents.tick().catch((error) => setNotice(text(error))) }
+    const timer = setInterval(tick, 30_000)
+    return () => clearInterval(timer)
+  }, [assistant, model])
 
   useEffect(() => {
     if (model && !opening && !busy) input.current?.focus()
@@ -132,7 +144,7 @@ export function App({ host }: { host: Host }) {
     setTurns((all) => [...all, { id, question, thought: '', answer: '', forgot: 0, steps: [], learned: [] }])
     try {
       const outcome = await assistant.ask({
-        chatId, question, model, thinkLonger: thinkLonger && model.canThinkLonger, recent: turns.at(-1)?.steps.map((step) => step.skill) ?? [],
+        chatId, question, canUseTools: model.canUseTools, thinkLonger: thinkLonger && model.canThinkLonger, recent: turns.at(-1)?.steps.map((step) => step.skill) ?? [],
         onBegin: (begun) => { setChatId(begun.chat); change(() => ({ learned: begun.learned })) },
         // What it wrote before using a tool was not the answer yet.
         onRound: () => change((turn) => ({ answer: '', thought: turn.thought && `${turn.thought.trimEnd()}\n\n` })),
@@ -190,7 +202,9 @@ export function App({ host }: { host: Host }) {
         onScroll={({ currentTarget: el }) => { follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60 }}
       >
         {notice && <p role="alert" className="problem notice">{notice} <button type="button" className="quiet" onClick={() => setNotice('')}>Close</button></p>}
-        {page === 'memory' ? <MemoryPage host={host} /> : page === 'agents' ? <AgentsPage agents={assistant.agents} ready={model !== null} onProblem={(error) => setNotice(text(error))} /> : turns.length === 0 ? (
+        {page === 'memory' ? <MemoryPage host={host} /> : page === 'agents' ? <AgentsPage assistant={assistant} ready={model !== null} onProblem={(error) => setNotice(text(error))} />
+          : page === 'skills' ? <SkillsPage assistant={assistant} host={host} onProblem={(error) => setNotice(text(error))} />
+          : page === 'hub' ? <HubPage hub={assistant.hub} onProblem={(error) => setNotice(text(error))} /> : turns.length === 0 ? (
           <div className="welcome">
             <Star mood={mood} size={112} />
             {opening && <p role="status">Opening the model. The first time can take a minute.</p>}
@@ -238,6 +252,9 @@ export function App({ host }: { host: Host }) {
       </main>
       <p className="hidden" role="status">{busy ? 'Stella is replying' : last?.done ? 'Stella has replied' : ''}</p>
 
+      {/* On every page, because an agent may ask while the user is elsewhere. */}
+      <div className="bottom">
+      <ApprovalBar assistant={assistant} onProblem={(error) => setNotice(text(error))} />
       {model && page === 'chat' && (
         <form onSubmit={send}>
           <div className="composer">
@@ -259,6 +276,7 @@ export function App({ host }: { host: Host }) {
           )}
         </form>
       )}
+      </div>
     </div>
   )
 }

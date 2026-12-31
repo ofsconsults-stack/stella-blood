@@ -1,3 +1,11 @@
+/** Sizes in bytes, times in seconds. */
+export interface SystemInfo {
+  system: string; processor: string; cores: number; processor_use: number; memory: number; memory_free: number; running_for: number
+  disks: { name: string; size: number; free: number }[]
+  /** Those that use the most memory. */
+  programs: { name: string; memory: number }[]
+}
+
 /** What the app gives a skill. Skills have no other way to reach the network, the disk or secrets. */
 export interface SkillHost {
   fetch(url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }): Promise<Response>
@@ -11,6 +19,11 @@ export interface SkillHost {
   secrets: { get(key: string): Promise<string | undefined>; set(key: string, value: string): Promise<void>; delete(key: string): Promise<void> }
   /** The skill's own part of the app's database. */
   store: { get<T>(key: string): Promise<T | undefined>; set<T>(key: string, value: T): Promise<void> }
+  /** Stella's own folder. Paths are relative to it. */
+  files: { list(): Promise<{ path: string; size: number; changed: number }[]>; read(path: string): Promise<Uint8Array>; write(path: string, bytes: Uint8Array): Promise<void>; delete(path: string): Promise<void> }
+  /** Reads any page of the public internet, without the user's cookies. */
+  web: { read(url: string): Promise<{ url: string; kind: string; text: string }> }
+  system: { info(): Promise<SystemInfo> }
   sleep(ms: number): Promise<void>
   /** Hands a goal to a new background agent. */
   agents: { start(goal: string): Promise<void> }
@@ -28,7 +41,14 @@ export interface Parameter {
 }
 
 /** Tells the model about an operation that it may call by itself. */
-export interface Tool { description: string; parameters: Record<string, Parameter> }
+export interface Tool {
+  description: string
+  parameters: Record<string, Parameter>
+  /** For tools of MCP servers: their own JSON schema, instead of `parameters`. The server checks the arguments. */
+  schema?: object
+  /** What to ask the user before this runs. Nothing is asked if it returns undefined. */
+  asks?(args: Record<string, unknown>): string | undefined
+}
 
 export interface Skill {
   name: string
@@ -46,5 +66,16 @@ export interface SkillInfo {
   /** The only addresses that the skill may reach on the internet. */
   hosts: string[]
   /** Parts of the host besides `fetch` and `sleep`. */
-  needs: ('lan' | 'secrets' | 'store' | 'agents')[]
+  needs: ('lan' | 'secrets' | 'store' | 'agents' | 'files' | 'web' | 'system')[]
+  /** Skills with tools that a guide needs. */
+  uses: string[]
+  /** What to call the key that the user must enter, if the skill needs one. It is kept as `<name>.key`. */
+  key?: string
+  /** The folder it is in. */
+  group: string
+  /** Where the skill works. */
+  platforms: ('desktop' | 'mobile')[]
 }
+
+/** A skill with code has `skill`. A guide has only instructions, which the model gets together with the request. */
+export type IndexedSkill = SkillInfo & { skill?: Skill; guide?: string }

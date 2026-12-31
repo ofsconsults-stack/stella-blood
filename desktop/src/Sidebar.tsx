@@ -12,17 +12,19 @@ function group(updated: number): string {
   return 'Older'
 }
 
+export type Page = 'chat' | 'memory' | 'agents' | 'skills' | 'hub'
+
 interface Props {
   host: Host
   current: number | null
   /** Changes whenever the saved chats may have changed. */
   version: number
   busy: boolean
-  page: 'chat' | 'memory' | 'agents'
+  page: Page
   agents: Agents
   onOpen(id: number): void
   onNew(): void
-  onPage(page: 'memory' | 'agents'): void
+  onPage(page: Page): void
   onDeleted(id: number): void
   onProblem(error: unknown): void
 }
@@ -61,6 +63,8 @@ export function Sidebar({ host, current, version, busy, page, agents, onOpen, on
       <button type="button" className="row strong" disabled={busy} onClick={onNew}>New chat</button>
       <button type="button" className="row strong" aria-current={page === 'memory' || undefined} onClick={() => onPage('memory')}>Memory</button>
       <button type="button" className="row strong" aria-current={page === 'agents' || undefined} onClick={() => onPage('agents')}>Agents{active > 0 && ` (${active} active)`}</button>
+      <button type="button" className="row strong" aria-current={page === 'skills' || undefined} onClick={() => onPage('skills')}>Skills</button>
+      <button type="button" className="row strong" aria-current={page === 'hub' || undefined} onClick={() => onPage('hub')}>Hub</button>
       <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search chats" aria-label="Search chats" />
       <div className="chats">
         {chats.map((chat) => {

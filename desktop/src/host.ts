@@ -1,31 +1,20 @@
-import type { AgentStore } from '../../shared/agent/agents.ts'
-import type { Done, Message, Reply, Step } from '../../shared/agent/work.ts'
+import type { SystemInfo } from '../../contracts/skill.ts'
+import type { Done, Step } from '../../shared/agent/work.ts'
+import type { AppHost, Learned, ReplyEvent } from '../../shared/host.ts'
 
-export type { Done, Step }
+export type { Done, Learned, Step }
 
-/** What the window asks of the Rust side: see src-tauri/src/chat.rs. */
+/** What the window asks of the Rust side: see src-tauri/src/chat.rs and device.rs. */
 export interface Model { name: string; context: number; canThinkLonger: boolean; canUseTools: boolean }
 export interface SavedChat { id: number; title: string; updated: number }
 export interface SavedTurn { id: number; question: string; thought: string; answer: string; steps: Step[]; done: Done | null }
 export interface Memory { id: number; text: string }
-export interface Learned { memory: Memory; replaced: string | null }
-export interface Begun { chat: number; turn: number; learned: Learned[]; messages: Message[] }
-export interface ReplyEvent { kind: 'thought' | 'answer'; text: string }
 
-export interface Host extends AgentStore {
+export interface Host extends AppHost {
   /** Opens the last used model, if there is one. */
   start(): Promise<Model | null>
   /** Lets the user pick a file. Null if they changed their mind. */
   chooseModel(): Promise<Model | null>
-  /** Saves a question. Without a chat, it starts a new one. */
-  begin(chatId: number | null, question: string): Promise<Begun>
-  /** Writes one reply, which may call tools. */
-  generate(messages: Message[], tools: object[], thinkLonger: boolean, onEvent: (event: ReplyEvent) => void): Promise<Reply>
-  /** Saves the reply to a question. */
-  finish(turn: number, reply: { thought: string; answer: string; steps: Step[]; done: Done }): Promise<void>
-  /** Reaches only the addresses that skills have declared. */
-  fetch(url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }): Promise<Response>
-  stop(): Promise<void>
   openLink(url: string): Promise<void>
   chats(search: string): Promise<SavedChat[]>
   turns(chatId: number): Promise<SavedTurn[]>
@@ -45,6 +34,7 @@ export async function getHost(): Promise<Host> {
   const { openUrl } = await import('@tauri-apps/plugin-opener')
   const { fetch } = await import('@tauri-apps/plugin-http')
   return {
+    platform: 'desktop',
     start: () => invoke('start'),
     chooseModel: () => invoke('choose_model'),
     begin: (chatId, question) => invoke('begin', { chatId, question }),
@@ -56,6 +46,22 @@ export async function getHost(): Promise<Host> {
     finish: (turn, { thought, answer, steps, done }) => invoke('finish', { turn, thought, answer, steps, done }),
     // A redirect could lead to an address that no skill declared.
     fetch: (url, init) => fetch(url, { ...init, maxRedirections: 0, connectTimeout: 15_000, signal: AbortSignal.timeout(30_000) }),
+    setting: (scope, key) => invoke('setting', { scope, key }),
+    setSetting: (scope, key, value) => invoke('set_setting', { scope, key, value }),
+    secret: (key) => invoke('secret', { key }),
+    setSecret: (key, value) => invoke('set_secret', { key, value }),
+    files: () => invoke('files'),
+    readFile: async (path) => new Uint8Array(await invoke<ArrayBuffer>('read_file', { path })),
+    writeFile: (path, bytes) => invoke('write_file', { path, bytes: Array.from(bytes) }),
+    deleteFile: (path) => invoke('delete_file', { path }),
+    systemInfo: () => invoke<SystemInfo>('system_info'),
+    lanTcp: async (host, port, data) => Uint8Array.from(await invoke<number[]>('lan_tcp', { host, port, data: Array.from(data) })),
+    lanBroadcast: async (port, data, ms) => (await invoke<{ host: string; data: number[] }[]>('lan_broadcast', { port, data: Array.from(data), ms })).map((reply) => ({ ...reply, data: Uint8Array.from(reply.data) })),
+    readPage: (url) => invoke('read_page', { url }),
+    servers: () => invoke('servers'),
+    addServer: (name, server, keys) => invoke('add_server', { name, server, keys }),
+    removeServer: (name) => invoke('remove_server', { name }),
+    askServer: (name, message) => invoke('ask_server', { name, message }),
     agents: () => invoke('agents'),
     saveAgent: (id, data) => invoke('save_agent', { id, data }),
     deleteAgent: (id) => invoke('delete_agent', { id }),

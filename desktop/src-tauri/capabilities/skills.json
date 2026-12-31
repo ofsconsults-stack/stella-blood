@@ -10,13 +10,22 @@
       "identifier": "http:default",
       "allow": [
         {
+          "url": "https://all.api.radio-browser.info/*"
+        },
+        {
           "url": "https://api.coingecko.com/*"
         },
         {
           "url": "https://api.developer.atomberg-iot.com/*"
         },
         {
+          "url": "https://api.dexscreener.com/*"
+        },
+        {
           "url": "https://api.dictionaryapi.dev/*"
+        },
+        {
+          "url": "https://api.github.com/*"
         },
         {
           "url": "https://api.open-meteo.com/*"
@@ -25,19 +34,79 @@
           "url": "https://api.wheretheiss.at/*"
         },
         {
+          "url": "https://bored-api.appbrewery.com/*"
+        },
+        {
+          "url": "https://commons.wikimedia.org/*"
+        },
+        {
+          "url": "https://dev.to/*"
+        },
+        {
+          "url": "https://dns.google/*"
+        },
+        {
           "url": "https://earthquake.usgs.gov/*"
         },
         {
           "url": "https://en.wikipedia.org/*"
         },
         {
+          "url": "https://gamma-api.polymarket.com/*"
+        },
+        {
           "url": "https://geocoding-api.open-meteo.com/*"
+        },
+        {
+          "url": "https://gitlab.com/*"
+        },
+        {
+          "url": "https://hacker-news.firebaseio.com/*"
+        },
+        {
+          "url": "https://hub.docker.com/*"
+        },
+        {
+          "url": "https://iptv-org.github.io/*"
+        },
+        {
+          "url": "https://mastodon.social/*"
+        },
+        {
+          "url": "https://nominatim.openstreetmap.org/*"
         },
         {
           "url": "https://open.er-api.com/*"
         },
         {
+          "url": "https://opensky-network.org/*"
+        },
+        {
+          "url": "https://proof.ovh.net/*"
+        },
+        {
+          "url": "https://query1.finance.yahoo.com/*"
+        },
+        {
+          "url": "https://registry.modelcontextprotocol.io/*"
+        },
+        {
+          "url": "https://router.project-osrm.org/*"
+        },
+        {
           "url": "https://services.nvd.nist.gov/*"
+        },
+        {
+          "url": "https://site.api.espn.com/*"
+        },
+        {
+          "url": "https://site.web.api.espn.com/*"
+        },
+        {
+          "url": "https://www.ebi.ac.uk/*"
+        },
+        {
+          "url": "https://www.virustotal.com/*"
         }
       ]
     }

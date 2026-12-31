@@ -1,5 +1,4 @@
-import type { Parameter, SkillHost, Tool } from '../../contracts/skill.ts'
-import type { IndexedSkill } from './pick.ts'
+import type { IndexedSkill, Parameter, SkillHost, Tool } from '../../contracts/skill.ts'
 
 export interface Message { role: 'system' | 'user' | 'assistant' | 'tool'; content: string; reasoning_content?: string; tool_calls?: unknown[] }
 export interface Call { name: string; arguments: Record<string, unknown> }
@@ -14,7 +13,10 @@ interface Offered { skill: IndexedSkill; operation: string; tool: Tool }
 interface Work {
   messages: Message[]
   skills: IndexedSkill[]
-  host: SkillHost
+  /** Every skill gets its own part of the storage. */
+  hostFor(skill: string): SkillHost
+  /** Asks the user. `tool` tells apart what they may allow for good. */
+  approve(tool: string, question: string): Promise<boolean>
   /** How often the model may use tools before it must answer. */
   rounds: number
   generate(messages: Message[], tools: object[]): Promise<Reply>
@@ -24,11 +26,14 @@ interface Work {
 
 /** Tool results must fit in a small model's context, together with the chat. */
 const MAX_RESULT = 1500
+/** Some MCP servers have more tools than fit in a small model's context. */
+const MAX_TOOLS = 8
 
 const nameOf = ({ skill, operation }: Offered) => `${skill.name}_${operation}`
 
 function describe(offered: Offered): object {
-  const { description, parameters } = offered.tool
+  const { description, parameters, schema } = offered.tool
+  if (schema) return { type: 'function', function: { name: nameOf(offered), description, parameters: schema } }
   const properties = Object.fromEntries(Object.entries(parameters).map(([key, { optional: _, ...schema }]) => [key, schema]))
   const required = Object.keys(parameters).filter((key) => !parameters[key]!.optional)
   return { type: 'function', function: { name: nameOf(offered), description, parameters: { type: 'object', properties, required } } }
@@ -61,14 +66,24 @@ export function checkArguments(given: Record<string, unknown>, parameters: Recor
   return { ok }
 }
 
-async function carryOut(call: Call, offered: Offered[], host: SkillHost): Promise<Step> {
+/** The tools whose name and description share the most words with the request. */
+function fitting(tools: Offered[], request: string): Offered[] {
+  if (tools.length <= MAX_TOOLS) return tools
+  const wanted = new Set(request.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [])
+  const score = ({ operation, tool }: Offered) => (`${operation} ${tool.description}`.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []).filter((word) => wanted.has(word)).length
+  return tools.map((tool) => ({ tool, score: score(tool) })).sort((a, b) => b.score - a.score).slice(0, MAX_TOOLS).map(({ tool }) => tool)
+}
+
+async function carryOut(call: Call, offered: Offered[], { hostFor, approve }: Work): Promise<Step> {
   const found = offered.find((tool) => nameOf(tool) === call.name)
   const step = { skill: found?.skill.name ?? '', operation: found?.operation ?? call.name, arguments: call.arguments }
   if (!found) return { ...step, ok: false, say: `There is no tool "${call.name}". You can use: ${offered.map(nameOf).join(', ')}.` }
-  const checked = checkArguments(call.arguments, found.tool.parameters)
+  const checked = found.tool.schema ? { ok: call.arguments } : checkArguments(call.arguments, found.tool.parameters)
   if ('wrong' in checked) return { ...step, ok: false, say: checked.wrong }
   try {
-    const { ok, say } = await found.skill.skill.operations[found.operation]!(host, checked.ok)
+    const question = found.tool.asks?.(checked.ok)
+    if (question && !await approve(nameOf(found), question)) return { ...step, arguments: checked.ok, ok: false, say: 'The user said no. Don\'t try this again.' }
+    const { ok, say } = await found.skill.skill!.operations[found.operation]!(hostFor(found.skill.name), checked.ok)
     return { ...step, arguments: checked.ok, ok, say: say.length > MAX_RESULT ? `${say.slice(0, MAX_RESULT)}…` : say }
   } catch (error) {
     return { ...step, arguments: checked.ok, ok: false, say: `It didn't work: ${error instanceof Error ? error.message : String(error)}` }
@@ -76,9 +91,13 @@ async function carryOut(call: Call, offered: Offered[], host: SkillHost): Promis
 }
 
 /** Lets the model use tools until it answers. It always ends, and never hides that a tool failed. */
-export async function work({ messages, skills, host, rounds, generate, onStep, stopped }: Work): Promise<Outcome> {
-  const offered = skills.flatMap((skill) => Object.entries(skill.skill.tools).map(([operation, tool]) => ({ skill, operation, tool })))
-  const all = [...messages]
+export async function work(job: Work): Promise<Outcome> {
+  const { messages, skills, rounds, generate, onStep, stopped } = job
+  const request = messages.at(-1)!
+  const offered = skills.flatMap((skill) => fitting(Object.entries(skill.skill?.tools ?? {}).map(([operation, tool]) => ({ skill, operation, tool })), request.content))
+  // A guide goes with the request and not to the start, so that the engine can go on from the chat that it has already read.
+  const guides = skills.flatMap((skill) => skill.guide ?? [])
+  const all = [...messages.slice(0, -1), { ...request, content: [request.content, ...guides.map((guide) => `How to do this well:\n${guide}`)].join('\n\n') }]
   const steps: Step[] = []
   const thoughts: string[] = []
   const before = new Map<string, Step>()
@@ -101,7 +120,7 @@ export async function work({ messages, skills, host, rounds, generate, onStep, s
       // Small models repeat themselves. The same call would only give the same result.
       const key = JSON.stringify([call.name, call.arguments])
       const known = before.get(key)
-      const step = known ?? await carryOut(call, offered, host)
+      const step = known ?? await carryOut(call, offered, job)
       if (!known) {
         before.set(key, step)
         steps.push(step)

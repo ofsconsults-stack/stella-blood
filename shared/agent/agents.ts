@@ -9,7 +9,15 @@ export interface AgentData {
   /** The answer, or what went wrong. */
   result: string
   created: number
+  /** Agents from before there were roles have none. */
+  role?: string
+  /** Minutes from one start to the next. */
+  every?: number
+  /** When it starts again, in milliseconds since 1970. */
+  due?: number
 }
+
+export interface Order { goal: string; role?: string; every?: number }
 
 export type Agent = AgentData & { id: number }
 
@@ -19,7 +27,7 @@ export interface AgentStore {
   deleteAgent(id: number): Promise<void>
 }
 
-type Run = (goal: string, onStep: (steps: Step[]) => void, stopped: () => boolean) => Promise<Outcome>
+type Run = (agent: AgentData, onStep: (steps: Step[]) => void, stopped: () => boolean) => Promise<Outcome>
 
 const active = (agent: Agent) => agent.status === 'waiting' || agent.status === 'working'
 
@@ -65,11 +73,21 @@ export class Agents {
     for (const agent of this.#list.filter(active)) await this.#change(agent.id, { status: 'stopped', result: 'Stella was closed before this was done.' })
   }
 
-  async start(goal: string): Promise<void> {
+  async start({ goal, role, every }: Order): Promise<void> {
     if (!goal.trim()) throw new Error('An agent needs a goal.')
-    const data: AgentData = { goal: goal.trim(), status: 'waiting', steps: [], result: '', created: Date.now() }
+    const data: AgentData = { goal: goal.trim(), status: 'waiting', steps: [], result: '', created: Date.now(), ...(role && { role }), ...(every && { every, due: Date.now() + every * 60_000 }) }
     const id = await this.#store.saveAgent(null, data)
     this.#show([{ ...data, id }, ...this.#list])
+    void this.#next()
+  }
+
+  /** Starts the agents whose time has come. After a pause, such as a night with the app closed, each runs only once. */
+  async tick(now = Date.now()) {
+    for (const agent of this.#list) {
+      if (!agent.every || !agent.due || agent.due > now || active(agent)) continue
+      const missed = Math.floor((now - agent.due) / (agent.every * 60_000))
+      await this.#change(agent.id, { status: 'waiting', steps: [], due: agent.due + (missed + 1) * agent.every * 60_000 })
+    }
     void this.#next()
   }
 
@@ -83,7 +101,9 @@ export class Agents {
       this.#working.stopped = true
       await this.#stopModel()
     }
-    await this.#change(id, { status: 'stopped', result: 'You stopped this.' })
+    // It doesn't start again by itself either. What it found before stays.
+    const running = this.#list.some((a) => a.id === id && active(a))
+    await this.#change(id, { ...(running && { status: 'stopped', result: 'You stopped this.' }), every: undefined, due: undefined })
   }
 
   async remove(id: number) {
@@ -100,7 +120,7 @@ export class Agents {
     this.#working = token
     try {
       await this.#change(agent.id, { status: 'working' })
-      const { answer, steps, done } = await this.#run(agent.goal, (now) => void this.#change(agent.id, { steps: now }), () => token.stopped)
+      const { answer, steps, done } = await this.#run(agent, (now) => void this.#change(agent.id, { steps: now }), () => token.stopped)
       if (!token.stopped) {
         const ok = answer.trim() !== '' && !done.stopped
         await this.#change(agent.id, { status: ok ? 'done' : 'failed', steps, result: answer.trim() || 'The model gave no answer.' })

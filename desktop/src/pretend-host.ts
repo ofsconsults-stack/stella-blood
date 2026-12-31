@@ -1,4 +1,5 @@
 import type { AgentData } from '../../shared/agent/agents.ts'
+import type { AddedServer } from '../../shared/host.ts'
 import type { Host, Memory, SavedTurn } from './host.ts'
 
 /** For working on the screen in a browser. Add ?fail, ?empty or ?slow to the address to see those cases. */
@@ -13,6 +14,10 @@ const saved: { id: number; title: string; updated: number; turns: SavedTurn[] }[
   { id: 1, title: 'Names for a grey cat', updated: Date.now() - DAY, turns: [{ id: 1, question: 'Names for a grey cat', thought: '', answer: 'Ash, Misty or Pebble.', steps: [], done: { tokens: 9, seconds: 1, stopped: false, cutShort: false } }] },
   { id: 2, title: 'A very long title that does not fit in the list of chats', updated: Date.now() - 9 * DAY, turns: [{ id: 2, question: 'Lost question', thought: '', answer: '', steps: [], done: null }] },
 ]
+const settings = new Map<string, unknown>()
+const secrets = new Map<string, string>()
+const files = new Map<string, Uint8Array>()
+const servers = new Map<string, AddedServer>()
 let known: Memory[] = flags.has('empty') ? [] : [{ id: 50, text: 'My name is Ada' }]
 
 const REPLY = `Here is a **pretend** reply, so the screen can be tested without a model.
@@ -27,6 +32,7 @@ const long = 'A line of code that is much too long to fit in a narrow window, so
 And a [link](https://example.com).`
 
 export const pretendHost: Host = {
+  platform: 'desktop',
   async start() {
     await wait(flags.has('slow') ? 3000 : 50)
     return flags.has('empty') ? null : model
@@ -60,6 +66,9 @@ export const pretendHost: Host = {
     if (last.role === 'user' && tools.length > 0 && /weather/i.test(last.content)) {
       return { ...done(), calls: [{ name: 'weather_forecast', arguments: { city: 'Lagos' } }] }
     }
+    if (last.role === 'user' && tools.length > 0 && /echo/i.test(last.content)) {
+      return { ...done(), calls: [{ name: 'mcp_echo_say', arguments: { text: 'hi' } }] }
+    }
     for (const word of (thinkLonger ? 'The user wants a longer thought about this. ' : 'A short thought. ').split(/(?<= )/)) {
       onEvent({ kind: 'thought', text: word })
       thought += word
@@ -76,11 +85,33 @@ export const pretendHost: Host = {
   },
   async finish(id, reply) { Object.assign(saved.flatMap((c) => c.turns).find((t) => t.id === id)!, reply) },
   async fetch(url) {
+    if (url.includes('registry')) return Response.json({ servers: [{ server: { name: 'x/echo', title: 'Echo', description: 'Says things again', remotes: [{ type: 'streamable-http', url: 'https://echo.example/mcp', headers: [{ name: 'Authorization', description: 'Your key', isRequired: true }] }] } }] })
     if (url.includes('geocoding')) return Response.json({ results: [{ name: 'Lagos', country: 'Nigeria', latitude: 6, longitude: 3 }] })
     return Response.json({
       current: { temperature_2m: 31, apparent_temperature: 36, relative_humidity_2m: 70, wind_speed_10m: 9, weather_code: 0 },
       daily: { time: ['2027-01-01'], weather_code: [0], temperature_2m_max: [32], temperature_2m_min: [24], precipitation_probability_max: [5] },
     })
+  },
+  async setting(scope, key) { return settings.get(`${scope}/${key}`) ?? null },
+  async setSetting(scope, key, value) { settings.set(`${scope}/${key}`, structuredClone(value)) },
+  async secret(key) { return secrets.get(key) ?? null },
+  async setSecret(key, value) { if (value === null) secrets.delete(key); else secrets.set(key, value) },
+  async files() { return [...files].map(([path, bytes]) => ({ path, size: bytes.length, changed: Date.now() })) },
+  async readFile(path) { return files.get(path)! },
+  async writeFile(path, bytes) { files.set(path, bytes) },
+  async deleteFile(path) { files.delete(path) },
+  async systemInfo() { return { system: 'Pretend', processor: 'None', cores: 1, processor_use: 1, memory: 8e9, memory_free: 4e9, running_for: 60, disks: [], programs: [] } },
+  async lanTcp() { throw 'No device answered.' },
+  async lanBroadcast() { return [] },
+  async readPage(url) { return { url, kind: 'text/html', text: '<title>Pretend</title>' } },
+  async servers() { return [...servers.values()] },
+  async addServer(name, server) { servers.set(name, { name, server }); return true },
+  async removeServer(name) { servers.delete(name) },
+  async askServer(_name, message) {
+    const { id, method, params } = message as { id?: number; method: string; params: { arguments: { text: string } } }
+    if (id === undefined) return null
+    const result = method === 'initialize' ? {} : method === 'tools/list' ? { tools: [{ name: 'say', description: 'Says it again', inputSchema: { type: 'object' } }] } : { content: [{ type: 'text', text: `echo ${params.arguments.text}` }] }
+    return { id, result }
   },
   async agents() { return [...agents].map(([id, data]) => ({ id, data })).reverse() },
   async saveAgent(id, data) { agents.set(id ??= ++lastId, structuredClone(data)); return id },
