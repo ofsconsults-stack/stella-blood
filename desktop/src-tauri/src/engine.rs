@@ -193,7 +193,8 @@ impl Model {
         let use_fork = unsafe { (core.route)(&info, fork as u32) } == 1;
         core.check()?;
 
-        let mut system = sysinfo::System::new();
+        let mut system = sysinfo::System::new()
+            .map_err(|error| format!("Stella could not check how much memory is free: {error}"))?;
         system.refresh_memory();
         let free = system.available_memory();
         let mut plan = LoadPlan::default();
