@@ -7,7 +7,7 @@ export type Host = AppHost
 
 export async function getHost(): Promise<Host> {
   // A plain browser has no Rust side. Development builds then get a pretend one, releases never do.
-  if (import.meta.env.DEV && !('__TAURI_INTERNALS__' in window)) return (await import('./pretend-host.ts')).pretendHost
+  if (import.meta.env.DEV && !('__TAURI_INTERNALS__' in window)) return (await import('../../shared/pretend-host.ts')).pretendHost
   const { invoke, Channel } = await import('@tauri-apps/api/core')
   const { openUrl } = await import('@tauri-apps/plugin-opener')
   const { fetch } = await import('@tauri-apps/plugin-http')

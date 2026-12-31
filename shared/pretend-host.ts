@@ -1,6 +1,5 @@
-import type { AgentData } from '../../shared/agent/agents.ts'
-import type { AddedServer, CloudModel, LocalModel } from '../../shared/host.ts'
-import type { Host, Memory, SavedTurn } from './host.ts'
+import type { AgentData } from './agent/agents.ts'
+import type { AddedServer, AppHost, CloudModel, LocalModel, Memory, SavedTurn } from './host.ts'
 
 /** For working on the screen in a browser. Add ?fail, ?empty or ?slow to the address to see those cases. */
 const flags = new URLSearchParams(location.search)
@@ -43,7 +42,7 @@ const long = 'A line of code that is much too long to fit in a narrow window, so
 
 And a [link](https://example.com).`
 
-export const pretendHost: Host = {
+export const pretendHost: AppHost = {
   platform: 'desktop',
   async start() { return null },
   async openLast() {

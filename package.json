@@ -7,7 +7,7 @@
   },
   "scripts": {
     "test": "node --test \"skills/**/*.test.ts\" \"shared/**/*.test.ts\" \"trading/**/*.test.ts\"",
-    "types": "tsc -p tsconfig.json",
+    "types": "tsc -p tsconfig.json && tsc -p desktop",
     "live": "node trading/live-check.ts",
     "skills": "node tools/skills.ts",
     "live:skills": "node tools/skills-live.ts"

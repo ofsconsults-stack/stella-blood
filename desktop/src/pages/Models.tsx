@@ -15,7 +15,7 @@ export function ModelsPage(props: Props) {
   const [where, setWhere] = useState<'device' | 'cloud'>('device')
   return (
     <Page title="Models" about="A model writes Stella's answers. Run one on this device, or use one from a cloud provider with your own key."
-      actions={<Choice label="Where models run" value={where} onChange={setWhere} options={[{ value: 'device', name: 'This device', icon: 'device' }, { value: 'cloud', name: 'Cloud', icon: 'cloud' }]} />}>
+      actions={<Choice<'device' | 'cloud'> label="Where models run" value={where} onChange={setWhere} options={[{ value: 'device', name: 'This device', icon: 'device' }, { value: 'cloud', name: 'Cloud', icon: 'cloud' }]} />}>
       {where === 'device' ? <Device {...props} /> : <Cloud {...props} />}
     </Page>
   )
