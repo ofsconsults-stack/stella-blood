@@ -1,6 +1,6 @@
 import type { IndexedSkill, Parameter, SkillHost, Tool } from '../../contracts/skill.ts'
 
-export interface Message { role: 'system' | 'user' | 'assistant' | 'tool'; content: string; reasoning_content?: string; tool_calls?: unknown[]; raw?: unknown }
+export interface Message { role: 'system' | 'user' | 'assistant' | 'tool'; content: string; reasoning_content?: string; tool_calls?: unknown[]; raw?: unknown; /** Data addresses. */ pictures?: string[] }
 export interface Call { name: string; arguments: Record<string, unknown> }
 export interface Done { tokens: number; seconds: number; stopped: boolean; cutShort: boolean }
 /** `raw` is the reply as a cloud provider sent it, which it wants back after a tool was used. */

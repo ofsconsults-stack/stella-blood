@@ -7,10 +7,10 @@ export interface Learned { memory: { id: number; text: string }; replaced: strin
 export interface Begun { chat: number; turn: number; learned: Learned[]; messages: Message[] }
 export interface ReplyEvent { kind: 'thought' | 'answer'; text: string }
 /** A local model in memory. */
-export interface Model { id: string; name: string; context: number; canThinkLonger: boolean; canUseTools: boolean }
+export interface Model { id: string; name: string; context: number; canThinkLonger: boolean; canUseTools: boolean; canSeePictures?: boolean }
 /** `own` is a file in Stella's own folder, `partial` a download that has not ended. */
 export interface LocalModel { id: string; name: string; size: number; own: boolean; partial: boolean }
-export interface CloudModel { id: string; name: string; context: number; canThinkLonger: boolean; canUseTools: boolean; free: boolean }
+export interface CloudModel { id: string; name: string; context: number; canThinkLonger: boolean; canUseTools: boolean; canSeePictures?: boolean; free: boolean }
 export interface CloudQuestion { provider: string; model: string; messages: Message[]; tools: object[]; thinkLonger: boolean }
 export interface SavedChat { id: number; title: string; updated: number }
 export interface SavedTurn { id: number; question: string; thought: string; answer: string; steps: Step[]; done: Done | null }
@@ -58,14 +58,18 @@ export interface LinkHost {
 
 /** What an app gives to the parts that all apps share. */
 /** What only some systems can do. The others say so. */
-export type DeviceHost = Pick<SkillHost, 'apps' | 'terminal' | 'folders' | 'phone' | 'notify'>
+export type DeviceHost = Pick<SkillHost, 'apps' | 'terminal' | 'folders' | 'phone' | 'notify' | 'control'>
 const missing = (where: string) => async (): Promise<never> => { throw new Error(`Only Stella on a ${where} can do this.`) }
 export const NOT_A_PHONE: Pick<DeviceHost, 'phone'> = { phone: { battery: missing('phone'), alarm: missing('phone'), timer: missing('phone'), torch: missing('phone'), settings: missing('phone') } }
-export const NOT_A_COMPUTER: Omit<DeviceHost, 'phone' | 'apps'> = { terminal: { run: missing('computer') }, folders: { plan: missing('computer'), sort: missing('computer') }, notify: missing('computer') }
+export const NOT_A_COMPUTER: Omit<DeviceHost, 'phone' | 'apps' | 'control'> = { terminal: { run: missing('computer') }, folders: { plan: missing('computer'), sort: missing('computer') }, notify: missing('computer') }
 
 export interface AppHost extends AgentStore, LinkHost {
   readonly device: DeviceHost
   readPdf(path: string): Promise<string>
+  /** The text of a PDF that the user attached. */
+  pdfText(bytes: Uint8Array): Promise<string>
+  /** Phones only: lets the user pick a file or a picture, which comes as a small JPEG. Null if they changed their mind. */
+  pickFile?(kind: 'picture' | 'file'): Promise<{ name: string; picture?: string; bytes?: Uint8Array } | null>
   /** What this device is called, until the user gives it another name. */
   deviceName(): Promise<string>
   power(): Promise<{ battery: number; charging: boolean }>
@@ -199,6 +203,7 @@ export function nativeHost(call: Call): Omit<AppHost, 'platform' | 'deviceName' 
     readPage: (url) => call('read_page', { url }),
     servers: () => call('servers'),
     readPdf: (path) => call('read_pdf', { path }),
+    pdfText: (bytes) => call('pdf_text', { bytes: toBase64(bytes) }),
     link: () => call('link'),
     linkOn: (name, onEvent) => call('link_on', { name }, onEvent),
     linkOff: () => call('link_off'),

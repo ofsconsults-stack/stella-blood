@@ -99,11 +99,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Only images with Google APIs from Android 11 on can run arm64 code on these x86 machines.
-          - { api: 34, target: google_apis, abi: arm64-v8a, engine: "yes" }
-          - { api: 30, target: google_apis, abi: arm64-v8a, engine: "yes" }
-          # Android 7, with everything but the engine.
-          - { api: 24, target: default, abi: x86_64, engine: "" }
+          # This image translates arm64 code. The one of Android 11 can too, but lacks an instruction that the JavaScript engine needs.
+          - { api: 34, target: google_apis, abi: arm64-v8a, engine: "yes", profile: pixel_7 }
+          # Everything but the engine, on a very small screen.
+          - { api: 30, target: google_apis, abi: x86_64, engine: "", profile: "" }
+          - { api: 24, target: default, abi: x86_64, engine: "", profile: "" }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
@@ -123,6 +123,7 @@ jobs:
           api-level: ${{ matrix.api }}
           target: ${{ matrix.target }}
           arch: x86_64
+          profile: ${{ matrix.profile }}
           cores: 4
           ram-size: 5120M
           disk-size: 8G

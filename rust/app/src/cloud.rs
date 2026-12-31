@@ -57,6 +57,7 @@ pub struct CloudModel {
     context: u64,
     can_think_longer: bool,
     can_use_tools: bool,
+    can_see_pictures: bool,
     free: bool,
 }
 
@@ -188,6 +189,9 @@ fn read_models(provider: &str, json: &Value) -> Vec<CloudModel> {
         "embed", "whisper", "tts", "rerank", "moderation", "dall-e", "image", "transcri", "speech", "guard", "ocr", "realtime", "sora", "veo-", "imagen", "audio", "babbage",
         "davinci", "bge-", "flux", "diffusion", "reward",
     ];
+    /// Parts of the names of models that see pictures.
+    const SEE: [&str; 14] =
+        ["gpt-4o", "gpt-4.1", "gpt-5", "gpt-6", "gemini-", "claude-", "vision", "-vl", "pixtral", "llava", "gemma-3", "llama-4", "scout", "maverick"];
     let list = [&json["data"], &json["models"], json].into_iter().find_map(Value::as_array).map(Vec::as_slice).unwrap_or_default();
     let mut models: Vec<CloudModel> = Vec::new();
     for entry in list {
@@ -214,6 +218,10 @@ fn read_models(provider: &str, json: &Value) -> Vec<CloudModel> {
         };
         let tools = has("tools").or(entry["capabilities"]["tools"]["supported"].as_bool());
         let tools = tools.unwrap_or(servers.is_empty() || servers.iter().any(|server| server["supports_tools"] == true));
+        let reads = entry["architecture"]["input_modalities"].as_array().or(entry["modalities"]["input"].as_array());
+        let sees = reads.map(|all| all.iter().any(|one| one == "image")).or(entry["capabilities"]["image_input"]["supported"].as_bool()).or(entry["capabilities"]["vision"].as_bool());
+        // Others don't say it, but the names of these are known.
+        let sees = sees.unwrap_or_else(|| SEE.iter().any(|name| small.contains(name)));
         let price = |key: &str| entry["pricing"][key].as_str().and_then(|price| price.parse::<f64>().ok());
         models.push(CloudModel {
             id: id.to_string(),
@@ -221,6 +229,7 @@ fn read_models(provider: &str, json: &Value) -> Vec<CloudModel> {
             context: context.unwrap_or(0),
             can_think_longer: thinks,
             can_use_tools: tools,
+            can_see_pictures: sees,
             free: small.ends_with(":free") || small.ends_with("-free") || (price("prompt") == Some(0.0) && price("completion") == Some(0.0)),
         });
     }
@@ -234,6 +243,18 @@ fn call_id(message: &Message, position: usize) -> String {
     let openai = raw.and_then(|raw| raw["tool_calls"][position]["id"].as_str());
     let claude = || raw?["content"].as_array()?.iter().filter(|block| block["type"] == "tool_use").nth(position)?["id"].as_str();
     openai.or_else(claude).map_or_else(|| format!("call_{position}"), str::to_string)
+}
+
+/// A text, with the pictures before it if there are any.
+fn content(message: &Message, format: Format) -> Value {
+    if message.pictures.is_empty() {
+        return message.content.as_str().into();
+    }
+    let picture = |address: &String| match (format, address.split_once(";base64,")) {
+        (Format::Anthropic, Some((kind, data))) => json!({"type": "image", "source": {"type": "base64", "media_type": kind.trim_start_matches("data:"), "data": data}}),
+        _ => json!({"type": "image_url", "image_url": {"url": address}}),
+    };
+    message.pictures.iter().map(picture).chain([json!({"type": "text", "text": message.content})]).collect()
 }
 
 fn openai_messages(messages: &[Message]) -> Vec<Value> {
@@ -250,7 +271,7 @@ fn openai_messages(messages: &[Message]) -> Vec<Value> {
                 asked = Some((message, 0));
                 all.push(raw.clone());
             }
-            (role, _) => all.push(json!({"role": role, "content": message.content})),
+            (role, _) => all.push(json!({"role": role, "content": content(message, Format::OpenAi)})),
         }
     }
     all
@@ -277,7 +298,7 @@ fn claude_messages(messages: &[Message]) -> (String, Vec<Value>) {
                 asked = Some((message, Vec::new()));
                 all.push(raw.clone());
             }
-            (role, _) => all.push(json!({"role": role, "content": message.content})),
+            (role, _) => all.push(json!({"role": role, "content": content(message, Format::Anthropic)})),
         }
     }
     (system, all)
@@ -601,6 +622,16 @@ mod tests {
         asked.raw = Some(raw);
         let messages = openai_messages(&[Message::new("user", "Q"), asked, Message::new("tool", "31")]);
         assert_eq!(messages[2], json!({"role": "tool", "tool_call_id": "x1", "content": "31"}));
+    }
+
+    #[test]
+    fn pictures_go_in_the_form_of_the_provider() {
+        let message = Message { pictures: vec!["data:image/jpeg;base64,AAA".into()], ..Message::new("user", "What is this?") };
+        let text = json!({"type": "text", "text": "What is this?"});
+        let openai = json!([{"role": "user", "content": [{"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,AAA"}}, text]}]);
+        assert_eq!(json!(openai_messages(std::slice::from_ref(&message))), openai);
+        let picture = json!({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": "AAA"}});
+        assert_eq!(json!(claude_messages(&[message]).1), json!([{"role": "user", "content": [picture, text]}]));
     }
 
     #[test]

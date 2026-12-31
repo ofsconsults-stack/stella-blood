@@ -42,7 +42,6 @@ Two kinds of skills:
 | Old skills | Why |
 |---|---|
 | `hummingbot_installer`, `hummingbot_live_trade`, `wallet_connector` | Trades with real money. The [trading lab](trading-lab.md) uses simulated money until a strategy is better than luck |
-| `screen_process` | Needs a model that sees pictures |
 | `call_screening` | Android gives this only to the phone app that the user has chosen |
 | `mobile_autopilot`, `geofence_manager`, `sensor_reader` | Need an app that always runs. Phones stop apps in the background |
 | `termux_manager` | Needs another app from outside the store |
@@ -57,6 +56,8 @@ Two kinds of skills:
 - `terminal` shows every command in a window of the system, which no text from a model can answer. The old `cmd_control` ran them unseen.
 - `apps` opens only what is in the start menu. `tidy` only moves files in Downloads and Desktop, and can undo it.
 - `teach` replaces `self_evolution`. The old skill let a model change Stella's code. Now Stella learns only what you teach it.
+- `screen_process` looked at the screen by itself. Now you paste a screenshot into the chat, and a cloud model that sees pictures answers. Models on
+  the device can't see pictures yet.
 - Options data (`market_flow`) is for BTC and ETH only. The free source for stock options refuses programs.
 - `auto_heal` and `rollback`: Stella keeps a daily copy of chats and settings, and uses it if the file is damaged.
 - **Attack tools** (`red_hawk`, `xerosploit`, `breacher`, `striker`, `rang3r`, `recon_dog`, `recon_spider`, `infoga`,
@@ -80,4 +81,4 @@ Two kinds of skills:
 | Memory, database | `rust/store` |
 | `packages/contracts`, `-types`, `-skills`, `-mcp`, `-db` | `contracts/`, `skills/`, `shared/mcp`, `rust/store` |
 | `packages/stella-acp`, `-adapters`, MCP server (Stella as a tool for other programs) | Not built |
-| Updater, wake word, control of the mouse, newsletter, job board | Not built |
+| Control of the mouse, newsletter, job board | Not built |

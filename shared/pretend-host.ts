@@ -95,6 +95,10 @@ export const pretendHost: AppHost = {
     if (flags.has('fail')) throw 'There is no microphone. Connect one and try again.'
     const ended = new Promise<void>((resolve) => { hangUp = resolve })
     onEvent({ kind: 'ready' })
+    if (flags.has('call')) {
+      for (const text of ['We need more milk', 'Hey Stella, what is a star?']) { await wait(1200); onEvent({ kind: 'heard', text }) }
+      return ended
+    }
     await wait(200)
     onEvent({ kind: 'listening' })
     for (const text of ['What is', 'What is a star?']) { await wait(700); onEvent({ kind: 'words', text }) }
@@ -109,7 +113,7 @@ export const pretendHost: AppHost = {
   async connectCloud(provider, { key }) {
     await wait(200)
     if (key === 'wrong') throw 'The provider refused this key.'
-    const models = Array.from({ length: 80 }, (_, i): CloudModel => ({ id: `${provider}/cloud-${i + 1}`, name: `Cloud ${i + 1}`, context: 200_000, canThinkLonger: i % 2 === 0, canUseTools: true, free: i === 1 }))
+    const models = Array.from({ length: 80 }, (_, i): CloudModel => ({ id: `${provider}/cloud-${i + 1}`, name: `Cloud ${i + 1}`, context: 200_000, canThinkLonger: i % 2 === 0, canUseTools: true, canSeePictures: i % 2 === 0, free: i === 1 }))
     accounts.set(provider, models)
     return models
   },
@@ -117,7 +121,8 @@ export const pretendHost: AppHost = {
   async cloudModels(provider) { return accounts.get(provider)! },
   async cloudGenerate(question, onEvent) {
     await wait(100)
-    const answer = `Hello from ${question.model}.`
+    const seen = question.messages.at(-1)!.pictures?.length ?? 0
+    const answer = `Hello from ${question.model}.${seen ? ` I see ${seen} picture.` : ''}`
     onEvent({ kind: 'answer', text: answer })
     return { thought: '', answer, calls: [], forgot: 0, done: { tokens: 5, seconds: 1, stopped: false, cutShort: false } }
   },
@@ -147,6 +152,7 @@ export const pretendHost: AppHost = {
     let tokens = 0
     let [thought, answer] = ['', '']
     const done = () => ({ thought, answer, forgot: 0, calls: [], done: { tokens, seconds: (performance.now() - start) / 1000, stopped, cutShort: false } })
+    if (last.content.includes('Milk and bread')) return { ...done(), answer: 'The list has milk and bread.' }
     if (last.role === 'user' && tools.length > 0 && /weather/i.test(last.content)) {
       return { ...done(), calls: [{ name: 'weather_forecast', arguments: { city: 'Lagos' } }] }
     }
@@ -209,8 +215,11 @@ export const pretendHost: AppHost = {
   device: {
     ...NOT_A_PHONE, ...NOT_A_COMPUTER,
     apps: { list: async () => ['Calculator', 'Notes'], open: async (name) => name, close: async (name) => name },
+    control: async () => true,
   },
   async readPdf() { return 'A page of text.' },
+  async pdfText() { return 'A page of text.' },
+  async pickFile(kind) { return kind === 'file' ? { name: 'list.txt', bytes: new TextEncoder().encode('Milk and bread') } : { name: 'cat.jpg', picture: 'data:image/gif;base64,R0lGODlhAQABAIAAAFVE4AAAACwAAAAAAQABAAACAkQBADs=' } },
   async deviceName() { return 'This device' },
   async power() { return { battery: 100, charging: true } },
   async link() { return { on: tellLink !== null, name: 'This device', code: null, address: '192.168.1.20', devices: linked.map((device) => ({ ...device })) } },

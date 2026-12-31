@@ -2,6 +2,9 @@ import { expect, test, type Page } from '@playwright/test'
 
 const box = 'Message to Stella'
 
+/** One violet dot. */
+const GIF = Buffer.from('R0lGODlhAQABAIAAAFVE4AAAACwAAAAAAQABAAACAkQBADs=', 'base64')
+
 test('a reply streams in, thoughts stay apart, and links leave the app', async ({ page }) => {
   await page.goto('/')
   await page.getByLabel(box).fill('Hello')
@@ -323,9 +326,11 @@ test('a cloud provider is connected, used and disconnected', async ({ page }) =>
 
   await open(page, 'New chat')
   await expect(page.getByText('This chat is sent to Groq')).toBeVisible()
+  await page.getByLabel('Files to attach').setInputFiles({ name: 'cat.gif', mimeType: 'image/gif', buffer: GIF })
+  await expect(page.getByRole('list', { name: 'Attached files' })).toContainText('cat.gif')
   await page.getByLabel(box).fill('Hello')
   await page.keyboard.press('Enter')
-  await expect(page.locator('.answer')).toHaveText('Hello from groq/cloud-77.')
+  await expect(page.locator('.answer')).toHaveText('Hello from groq/cloud-77. I see 1 picture.')
   // Back to the local one, which is still in memory.
   await page.locator('header').getByRole('button', { name: /Cloud 77/ }).click()
   const sheet = page.getByRole('dialog', { name: 'Choose a model' })
@@ -337,6 +342,49 @@ test('a cloud provider is connected, used and disconnected', async ({ page }) =>
   await connected.getByRole('button', { name: 'Disconnect Groq' }).click()
   await connected.getByRole('button', { name: 'Delete the key' }).click()
   await expect(connected).toHaveCount(0)
+})
+
+test('files and pictures go with a message until they are removed', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByLabel(box)).toBeVisible()
+  const files = page.getByRole('list', { name: 'Attached files' })
+  const picker = page.getByLabel('Files to attach')
+  await picker.setInputFiles({ name: 'list.txt', mimeType: 'text/plain', buffer: Buffer.from('Milk and bread') })
+  await expect(files).toContainText('list.txt')
+  await page.getByLabel(box).fill('What is on it?')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.answer').last()).toContainText('The list has milk and bread.')
+  await expect(page.locator('.question')).toContainText('[With list.txt]')
+  await files.getByRole('button', { name: 'Remove list.txt' }).click()
+  await expect(files).toHaveCount(0)
+
+  await picker.setInputFiles({ name: 'cat.gif', mimeType: 'image/gif', buffer: GIF })
+  await expect(files.locator('img')).toHaveAttribute('src', /^data:image\/jpeg;base64,/)
+  await page.getByLabel(box).fill('What is this?')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('alert')).toContainText("can't see pictures")
+  await picker.setInputFiles({ name: 'app.exe', mimeType: '', buffer: Buffer.from([77, 90, 0, 0]) })
+  await expect(page.getByRole('alert').first()).toContainText('not app.exe')
+  await open(page, 'New chat')
+  await expect(files).toHaveCount(0)
+})
+
+test('Stella wakes when it is called by its name', async ({ page }) => {
+  await page.goto('/?voice&call')
+  await open(page, 'Settings')
+  await page.getByRole('switch', { name: 'Listen for Hey Stella' }).click()
+  await open(page, 'New chat')
+  await expect(page.getByText('Say "Hey Stella"')).toBeVisible()
+  const bar = page.getByRole('region', { name: 'Voice chat' })
+  await expect(bar).toContainText('Speaking', { timeout: 15_000 })
+  await expect(page.locator('.question')).toHaveText('what is a star?')
+  await bar.getByRole('button', { name: 'End' }).click()
+  await expect(page.getByText('Say "Hey Stella"')).toBeVisible()
+  await open(page, 'Settings')
+  await page.getByRole('switch', { name: 'Listen for Hey Stella' }).click()
+  await open(page, 'New chat')
+  await expect(page.getByLabel(box)).toBeVisible()
+  await expect(page.getByText('Say "Hey Stella"')).toHaveCount(0)
 })
 
 test('Escape closes the list of models, and the keyboard returns to its button', async ({ page }) => {

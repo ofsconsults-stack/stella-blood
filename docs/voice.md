@@ -44,3 +44,9 @@ answer is spoken sentence by sentence while it is still being written.
 | You talk over Stella for 0.45 s | Stops and listens |
 
 These times are first guesses. They need tuning with real voices, in quiet and noisy rooms.
+
+## Calling Stella by its name
+
+If the user turns it on, Stella listens while it is open. The same voice detector and speech recognition work on the device; there is no extra
+model. A sentence that doesn't start with the name ("Hey Stella", "OK Stella", "Stella") is forgotten at once. After 15 seconds without
+a word, Stella only listens for its name again. The code is in `shared/voice/voice.ts`.

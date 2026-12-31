@@ -1,7 +1,8 @@
 import { memo, useEffect, useRef, useState, useSyncExternalStore, type ComponentRef } from 'react'
-import { Platform, ScrollView, TextInput, View, Pressable } from 'react-native'
+import { Platform, Image, ScrollView, TextInput, useWindowDimensions, View, Pressable } from 'react-native'
 import type { Assistant } from '../../../shared/assistant.ts'
 import { footnote, IDEAS, textOf, type Chat, type Turn } from '../../../shared/chat.ts'
+import { readAttached } from '../../../shared/attach.ts'
 import type { AppHost, Learned } from '../../../shared/host.ts'
 import { best, modelFiles, sizeOf } from '../../../shared/models/library.ts'
 import type { Voice } from '../../../shared/voice/voice.ts'
@@ -18,9 +19,12 @@ interface Props { assistant: Assistant; chat: Chat; host: AppHost; voice: Voice;
 export function ChatScreen({ assistant, chat, host, voice, onModels, onProblem }: Props) {
   const { phase, problem } = useSyncExternalStore(voice.subscribe, voice.state)
   const [settingUp, setSettingUp] = useState(false)
+  const [picking, setPicking] = useState(false)
   const { models } = assistant
   const { colors, scale } = useLook()
-  const { turns, busy } = useSyncExternalStore(chat.subscribe, chat.state)
+  // Then the buttons leave no room for words next to them.
+  const narrow = useWindowDimensions().width < 480 * scale
+  const { turns, busy, attached } = useSyncExternalStore(chat.subscribe, chat.state)
   const { ready, opening, cloud } = useSyncExternalStore(models.subscribe, models.state)
   const [draft, setDraft] = useState('')
   const [thinkLonger, setThinkLonger] = useState(false)
@@ -43,11 +47,24 @@ export function ChatScreen({ assistant, chat, host, voice, onModels, onProblem }
     void chat.send(question, thinkLonger)
   }
 
+  function attach(kind: 'picture' | 'file') {
+    setPicking(false)
+    host.pickFile!(kind).then(async (file) => {
+      if (file) chat.attach(file.picture ? { name: file.name, picture: file.picture } : await readAttached(host, file.name, file.bytes!))
+    }).catch(onProblem)
+  }
+
   function talk() {
     setSettingUp(false)
     follow.current = true
     void voice.start()
   }
+
+  const goesTo = (
+    <View style={[styles.row, !narrow && styles.grow, { gap: 5, justifyContent: narrow ? 'flex-start' : 'flex-end', paddingHorizontal: 12 }]}>
+      <Icon name={phase === 'asleep' ? 'voice' : cloud ? 'cloud' : 'private'} size={15} color="soft" /><Words size={13} color="soft" style={styles.shrink}>{phase === 'asleep' ? 'Say "Hey Stella"' : cloud ? `Sent to ${providerName(cloud.provider)}` : 'Stays on this device'}</Words>
+    </View>
+  )
 
   return (
     <View style={styles.grow}>
@@ -60,27 +77,40 @@ export function ChatScreen({ assistant, chat, host, voice, onModels, onProblem }
       </ScrollView>
       {ready && !model && turns.length > 0 && <View style={{ padding: 16 }}><Button kind="main" label="Choose a model to go on" onPress={onModels} /></View>}
       {!!problem && !settingUp && <View style={{ paddingHorizontal: 12, paddingBottom: 8 }}><Callout kind="problem" icon="alert" action={<IconButton icon="close" name="Close this message" color="problem" onPress={voice.dismiss} />}>{problem}</Callout></View>}
-      {phase !== 'off' && <View style={{ width: '100%', maxWidth: 792, alignSelf: 'center', paddingHorizontal: 12, paddingBottom: 10 }}><VoiceBar voice={voice} /></View>}
-      {model && phase === 'off' && (
+      {phase !== 'off' && phase !== 'asleep' && <View style={{ width: '100%', maxWidth: 792, alignSelf: 'center', paddingHorizontal: 12, paddingBottom: 10 }}><VoiceBar voice={voice} /></View>}
+      {model && (phase === 'off' || phase === 'asleep') && (
         <View style={{ width: '100%', maxWidth: 792, alignSelf: 'center', paddingHorizontal: 12, paddingBottom: 10 }}>
           <View style={{ backgroundColor: colors.raised, borderColor: focused ? colors.violet : colors.edge, borderWidth: focused ? 2 : 1, margin: focused ? 0 : 1, borderRadius: 20, padding: 6 }}>
+            {attached.map(({ name, picture }) => (
+              <View key={name} style={[styles.row, { paddingLeft: 10, borderRadius: 12, marginBottom: 4, backgroundColor: colors.tint }]}>
+                {picture ? <Image source={{ uri: picture }} style={{ width: 32, height: 32, borderRadius: 6 }} /> : <Icon name="file" size={18} color="violet" />}
+                <Words size={14} numberOfLines={1} style={styles.grow}>{name}</Words><IconButton icon="close" name={`Remove ${name}`} onPress={() => chat.detach(name)} />
+              </View>
+            ))}
             <TextInput ref={input} multiline value={draft} onChangeText={setDraft} aria-label="Message to Stella" placeholder="Message Stella" placeholderTextColor={colors.soft} selectionColor={colors.violet} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
               style={{ color: colors.ink, fontFamily: 'Exo2_400Regular', fontSize: 16 * scale, minHeight: 44, maxHeight: 150, paddingHorizontal: 12, paddingVertical: 10, textAlignVertical: 'center', ...(Platform.OS === 'web' && { outlineWidth: 0 }) }} />
+            {narrow && goesTo}
             <View style={styles.row}>
+              <IconButton icon="attach" name="Attach a file or a picture" onPress={() => setPicking(true)} />
               {model.canThinkLonger && (
                 <Pressable role="switch" aria-label="Think longer" aria-checked={thinkLonger} onPress={() => setThinkLonger(!thinkLonger)} style={[styles.row, { gap: 6, minHeight: 48, paddingHorizontal: 12, borderRadius: 14 }, thinkLonger && { backgroundColor: colors.tint }]}>
                   <Icon name="think" size={18} color={thinkLonger ? 'violet' : 'soft'} /><Words size={14} strong={thinkLonger} color={thinkLonger ? 'violet' : 'soft'}>Think longer</Words>
                 </Pressable>
               )}
-              <View style={[styles.row, styles.grow, { gap: 5, justifyContent: 'flex-end' }]}>
-                <Icon name={cloud ? 'cloud' : 'private'} size={15} color="soft" /><Words size={13} color="soft" style={styles.shrink}>{cloud ? `Sent to ${providerName(cloud.provider)}` : 'Stays on this device'}</Words>
-              </View>
+              {narrow ? <View style={styles.grow} /> : goesTo}
               {busy ? <IconButton icon="stop" name="Stop" color="onViolet" back="violet" onPress={() => { void assistant.stop() }} />
                 : !draft.trim() ? <IconButton icon="voice" name="Talk with Stella" color="onViolet" back="violet" disabled={!usable} onPress={() => { if (voice.ready()) talk(); else setSettingUp(true) }} />
                 : <IconButton icon="send" name="Send" color="onViolet" back="violet" disabled={!usable} onPress={send} />}
             </View>
           </View>
         </View>
+      )}
+      {picking && (
+        <Sheet title="Attach" onClose={() => setPicking(false)}>
+          <Words color="soft">It goes with every message of this chat until you remove it. Only some cloud models can see pictures.</Words>
+          <Button icon="picture" label="Picture" onPress={() => attach('picture')} />
+          <Button icon="file" label="PDF or text file" onPress={() => attach('file')} />
+        </Sheet>
       )}
       {settingUp && (
         <Sheet title="Talk with Stella" onClose={() => setSettingUp(false)}>

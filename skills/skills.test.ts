@@ -222,7 +222,7 @@ function deviceHost(platform: 'desktop' | 'mobile') {
   const asked: unknown[][] = []
   const note = (what: string) => async (...args: unknown[]): Promise<never> => { asked.push([what, ...args]); return undefined as never }
   const host = {
-    platform, open: note('open'), notify: note('notify'), phone: { alarm: note('alarm'), timer: note('timer') },
+    platform, open: note('open'), notify: note('notify'), phone: { alarm: note('alarm'), timer: note('timer') }, control: async (...args: unknown[]) => { asked.push(args); return platform === 'desktop' },
     store: { get: async (key: string) => saved.get(key), set: async (key: string, value: unknown) => { saved.set(key, value) } },
     files: { write: async (path: string, bytes: Uint8Array) => { asked.push(['write', path, new TextDecoder().decode(bytes)]) } },
   } as unknown as SkillHost
@@ -248,6 +248,15 @@ test('messages, events and songs are prepared, not sent', async () => {
   const [, path, text] = asked.pop() as [string, string, string]
   assert.equal(path, 'Events/2027-02-28 Holiday at last.ics')
   assert.ok(text.includes('DTSTART;VALUE=DATE:20270228\r\nDTEND;VALUE=DATE:20270301\r\nSUMMARY:Holiday\\; at last\r\n'), text)
+})
+
+test('sound and brightness only take sensible values', async () => {
+  const { run, asked } = deviceHost('desktop')
+  for (const to of ['40', '40%', 'UP', 'mute']) assert.equal((await run('sound', 'volume', { to })).ok, true)
+  assert.deepEqual(asked, [['volume', '40'], ['volume', '40'], ['volume', 'up'], ['volume', 'mute']])
+  for (const to of ['120', 'loud', '-5']) assert.equal((await run('sound', 'volume', { to })).ok, false)
+  assert.equal((await run('sound', 'brightness', { to: 30 })).say, 'The brightness is at 30 percent.')
+  assert.match((await deviceHost('mobile').run('sound', 'brightness', { to: 30 })).say, /settings/)
 })
 
 test('reminders come once and at their time', async () => {

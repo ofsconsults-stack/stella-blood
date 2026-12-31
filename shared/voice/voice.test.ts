@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { afterName } from './voice.ts'
 import { readable, sentences } from './sentences.ts'
 
 test('an answer is spoken sentence by sentence while it is written', () => {
@@ -29,4 +30,12 @@ test('long sentences are cut where a speaker would breathe', () => {
 test('marks of Markdown are not read out', () => {
   assert.equal(readable('## A [link](https://x.y) and `code_name` at https://a.b'), 'A link and code_name at a link')
   assert.equal(readable('| City | Rain |\n|---|---|\n| Lagos | 5 |'), 'City, Rain Lagos, 5')
+})
+
+test('Stella only wakes when it is called', () => {
+  assert.equal(afterName('Hey Stella, what is 2 plus 2?'), 'what is 2 plus 2?')
+  assert.equal(afterName('hey, Stela.'), '')
+  assert.equal(afterName('Stella! Stop'), 'Stop')
+  assert.equal(afterName('OK Stella 5 minutes'), '5 minutes')
+  for (const other of ['We met Stella yesterday', 'Stellar work', 'Hey Bella', '']) assert.equal(afterName(other), null, other)
 })

@@ -2,6 +2,8 @@
 
 #[cfg(not(target_os = "android"))]
 pub mod apps;
+#[cfg(not(target_os = "android"))]
+pub mod controls;
 pub mod download;
 pub mod fetch;
 pub mod files;

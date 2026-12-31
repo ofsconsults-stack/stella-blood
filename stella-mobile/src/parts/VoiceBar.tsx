@@ -6,7 +6,7 @@ import { useLook } from '../look.tsx'
 import { Star } from './Star.tsx'
 import { Button, Callout, Field, Icon, Progress, Sheet, styles, Toggle, TOUCH, Words } from './ui.tsx'
 
-const SAYS: Record<VoiceState['phase'], string> = { off: '', starting: 'Getting ready', waiting: 'Say something', hearing: 'Listening', thinking: 'Thinking', speaking: 'Speaking' }
+const SAYS: Record<VoiceState['phase'], string> = { off: '', asleep: '', starting: 'Getting ready', waiting: 'Say something', hearing: 'Listening', thinking: 'Thinking', speaking: 'Speaking' }
 
 /** Takes the place of the message box during a conversation by voice. */
 export function VoiceBar({ voice }: { voice: Voice }) {
@@ -26,7 +26,7 @@ export function VoiceBar({ voice }: { voice: Voice }) {
 export function VoiceSetup({ voice }: { voice: Voice }) {
   const { colors } = useLook()
   const [picking, setPicking] = useState(false)
-  const { languages, language, headphones, download, problem } = useSyncExternalStore(voice.subscribe, voice.state)
+  const { languages, language, headphones, byName, download, problem } = useSyncExternalStore(voice.subscribe, voice.state)
   const chosen = languages.find(({ code }) => code === language)
   if (picking) return <Languages voice={voice} onDone={() => setPicking(false)} />
   return (
@@ -39,6 +39,12 @@ export function VoiceSetup({ voice }: { voice: Voice }) {
         <View style={styles.grow}><Words>I use headphones</Words><Words size={14} color="soft">Then you can interrupt Stella by talking. Without them, it would hear itself.</Words></View>
         <Toggle label="I use headphones" on={headphones} onChange={(on) => { void voice.setHeadphones(on) }} />
       </View>
+      {chosen?.size === 0 && (
+        <View style={styles.row}>
+          <View style={styles.grow}><Words>Listen for "Hey Stella"</Words><Words size={14} color="soft">The microphone then stays on while Stella is open, which uses more battery. What it hears stays on this device, and is forgotten unless you call Stella.</Words></View>
+          <Toggle label="Listen for Hey Stella" on={byName} onChange={(on) => { void voice.setByName(on) }} />
+        </View>
+      )}
       {download ? (
         <View style={{ gap: 8 }}>
           <Progress label="Download for voice" done={download.done} total={download.total} />

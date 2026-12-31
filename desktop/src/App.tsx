@@ -5,6 +5,7 @@ import { providerName } from '../../shared/models/models.ts'
 import { Link } from '../../shared/link/link.ts'
 import { Voice } from '../../shared/voice/voice.ts'
 import { skills } from '../../skills/index.desktop.ts'
+import { attachFile } from './attach.ts'
 import type { Host } from './host.ts'
 import { saveLook, savedLook } from './look.ts'
 import { AgentsPage } from './pages/Agents.tsx'
@@ -32,7 +33,7 @@ export function App({ host }: { host: Host }) {
   const { memories } = useSyncExternalStore(link.subscribe, link.state)
   const { phase, problem: voiceProblem } = useSyncExternalStore(voice.subscribe, voice.state)
   const [settingUp, setSettingUp] = useState(false)
-  const { id: chatId, turns, busy, version } = useSyncExternalStore(chat.subscribe, chat.state)
+  const { id: chatId, turns, busy, version, attached } = useSyncExternalStore(chat.subscribe, chat.state)
   const { models } = assistant
   const { ready, opening, cloud, problem } = useSyncExternalStore(models.subscribe, models.state)
   const model = models.current()
@@ -43,6 +44,7 @@ export function App({ host }: { host: Host }) {
   const [draft, setDraft] = useState('')
   const [thinkLonger, setThinkLonger] = useState(false)
   const input = useRef<HTMLTextAreaElement>(null)
+  const picker = useRef<HTMLInputElement>(null)
   const scroller = useRef<HTMLElement>(null)
   const follow = useRef(true)
   const started = useRef(false)
@@ -103,6 +105,10 @@ export function App({ host }: { host: Host }) {
     void chat.send(question, thinkLonger)
   }
 
+  function attach(files: Iterable<File>) {
+    for (const file of files) attachFile(host, file).then(chat.attach, onProblem)
+  }
+
   function talk() {
     setSettingUp(false)
     follow.current = true
@@ -155,14 +161,24 @@ export function App({ host }: { host: Host }) {
       <div className="bottom">
         <ApprovalBar assistant={assistant} onProblem={onProblem} />
         {page === 'chat' && ready && !model && turns.length > 0 && <button type="button" className="main-action choose" onClick={() => go('models')}>Choose a model to go on</button>}
-        {phase !== 'off' && <VoiceBar voice={voice} />}
-        {page === 'chat' && model && phase === 'off' && (
-          <form className="composer" onSubmit={send}>
-            <textarea ref={input} rows={1} value={draft} aria-label="Message to Stella" placeholder="Message Stella" onChange={(event) => setDraft(event.target.value)} onKeyDown={onKeyDown} />
+        {phase !== 'off' && phase !== 'asleep' && <VoiceBar voice={voice} />}
+        {page === 'chat' && model && (phase === 'off' || phase === 'asleep') && (
+          <form className="composer" onSubmit={send} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); attach(event.dataTransfer.files) }}>
+            {attached.length > 0 && (
+              <ul className="attached" aria-label="Attached files">
+                {attached.map(({ name, picture }) => (
+                  <li key={name}>{picture ? <img src={picture} alt="" /> : <Icon name="file" size={18} />}<span title={name}>{name}</span><IconButton icon="close" label={`Remove ${name}`} type="button" onClick={() => chat.detach(name)} /></li>
+                ))}
+              </ul>
+            )}
+            <textarea ref={input} onPaste={(event) => { if (event.clipboardData.files.length > 0) { event.preventDefault(); attach(event.clipboardData.files) } }} rows={1} value={draft} aria-label="Message to Stella" placeholder="Message Stella" onChange={(event) => setDraft(event.target.value)} onKeyDown={onKeyDown} />
             <div className="composer-foot">
+              <input ref={picker} type="file" multiple hidden aria-label="Files to attach" onChange={(event) => { attach(event.target.files ?? []); event.target.value = '' }} />
+              <IconButton icon="attach" label="Attach a file or a picture" type="button" onClick={() => picker.current?.click()} />
               {model.canThinkLonger && (
                 <label className="think" title="Better answers for hard questions, but slower"><input type="checkbox" className="hidden" checked={thinkLonger} onChange={(event) => setThinkLonger(event.target.checked)} /><Icon name="think" size={18} />Think longer</label>
               )}
+              {phase === 'asleep' && <p className="where-it-goes calls"><Icon name="voice" size={16} />Say "Hey Stella"</p>}
               <p className="where-it-goes">{cloud ? <><Icon name="cloud" size={16} />This chat is sent to {providerName(cloud.provider)}</> : <><Icon name="private" size={16} />Stays on this device</>}</p>
               {busy
                 ? <IconButton icon="stop" label="Stop" className="main-action" onClick={() => void assistant.stop()} />

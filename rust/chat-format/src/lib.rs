@@ -19,11 +19,14 @@ pub struct Message {
     /// The message exactly as a cloud provider sent it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub raw: Option<Json>,
+    /// Data addresses. Only cloud models can see them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pictures: Vec<String>,
 }
 
 impl Message {
     pub fn new(role: &str, content: impl Into<String>) -> Message {
-        Message { role: role.into(), content: content.into(), reasoning_content: String::new(), tool_calls: Vec::new(), raw: None }
+        Message { role: role.into(), content: content.into(), reasoning_content: String::new(), tool_calls: Vec::new(), raw: None, pictures: Vec::new() }
     }
 }
 

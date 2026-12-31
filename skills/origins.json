@@ -348,13 +348,15 @@
    "desktop/sample_skill",
    "desktop/theme_tokens"
   ],
+  "app: pictures in the chat": [
+   "builtin/screen_process"
+  ],
   "app: voice": [
    "desktop/sound_check",
    "desktop/stella_voice",
    "mobile/sound_check"
   ],
   "apps": [
-   "builtin/computer_settings",
    "builtin/desktop_control",
    "builtin/open_app"
   ],
@@ -532,9 +534,6 @@
   ],
   "left out: posting videos needs an account": [
    "builtin/upload_video"
-  ],
-  "left out: seeing the screen needs a model that sees pictures": [
-   "builtin/screen_process"
   ],
   "left out: stores update games by themselves": [
    "builtin/game_updater"
@@ -736,6 +735,9 @@
    "mobile/ai_tweet",
    "mobile/community_engagement",
    "mobile/social_media_planner"
+  ],
+  "sound": [
+   "builtin/computer_settings"
   ],
   "space_station": [
    "desktop/space_facts",

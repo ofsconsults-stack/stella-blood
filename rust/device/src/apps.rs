@@ -182,7 +182,7 @@ pub fn close(wanted: &str) -> Result<String> {
 }
 
 /// Without a console window.
-fn hidden(command: &mut Command) -> &mut Command {
+pub(crate) fn hidden(command: &mut Command) -> &mut Command {
     #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(command, 0x0800_0000);
     command

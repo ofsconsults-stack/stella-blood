@@ -6,6 +6,7 @@ import { ModelQueue } from './agent/queue.ts'
 import { roles, TEAM, type Role } from './agent/roles.ts'
 import { teamwork } from './agent/team.ts'
 import { work, type Message, type Outcome, type Reply, type Step } from './agent/work.ts'
+import { textsOf, withNames, type Attached } from './attach.ts'
 import type { AppHost, Begun, ReplyEvent } from './host.ts'
 import { Hub } from './hub.ts'
 import { Models } from './models/models.ts'
@@ -20,6 +21,7 @@ const STOPPED: Reply = { thought: '', answer: '', calls: [], forgot: 0, done: { 
 interface Ask {
   chatId: number | null
   question: string
+  attached: Attached[]
   thinkLonger: boolean
   /** Skills that the last reply used. */
   recent: string[]
@@ -142,16 +144,19 @@ export class Assistant {
     }
   }
 
-  ask({ chatId, question, thinkLonger, recent, onBegin, onRound, onEvent, onSteps }: Ask): Promise<Outcome> {
+  ask({ chatId, question, attached, thinkLonger, recent, onBegin, onRound, onEvent, onSteps }: Ask): Promise<Outcome> {
     this.#stopped = false
     const stopped = () => this.#stopped
     return this.#queue.chat(async () => {
       const model = this.models.current()
       if (!model) throw new Error('Choose a model first.')
-      const begun = await this.#host.begin(chatId, question)
+      const pictures = attached.flatMap(({ picture }) => picture ?? [])
+      if (pictures.length > 0 && !model.canSeePictures) throw new Error(`${model.name} can't see pictures. Choose a cloud model that can, or remove the picture.`)
+      const begun = await this.#host.begin(chatId, withNames(question, attached))
       onBegin(begun)
       const outcome = await work({
-        messages: begun.messages,
+        messages: begun.messages.map((message, i, all) => (i < all.length - 1 || attached.length === 0 ? message
+          : { ...message, content: [message.content, textsOf(attached, model.context)].filter(Boolean).join('\n\n'), ...(pictures.length > 0 && { pictures }) })),
         // A guide helps every model, also those that can't use tools.
         skills: pickSkills(question, await this.#skills(), recent).filter((skill) => model.canUseTools || skill.guide),
         hostFor: this.hostFor, approve: (tool, text) => this.#approve('chat', tool, text), rounds: CHAT_ROUNDS, stopped, onStep: onSteps,

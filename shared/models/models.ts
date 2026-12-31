@@ -55,7 +55,7 @@ export class Models {
   }
 
   /** The model that answers now. */
-  current(): Pick<Model, 'name' | 'canThinkLonger' | 'canUseTools'> | null {
+  current(): Pick<Model, 'name' | 'context' | 'canThinkLonger' | 'canUseTools' | 'canSeePictures'> | null {
     return this.#state.cloud?.model ?? this.#state.loaded
   }
 

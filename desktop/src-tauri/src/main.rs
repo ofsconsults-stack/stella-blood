@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use stella_app::{Access, App, CloudModel, Command, Places, Question, server_name};
 use stella_device::mcp::{Keys, Server};
-use stella_device::{apps, terminal, tidy};
+use stella_device::{apps, controls, terminal, tidy};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
@@ -162,6 +162,11 @@ async fn close_program(name: String) -> Result<String, String> {
     blocking(move || apps::close(&name)).await
 }
 
+#[tauri::command]
+async fn control(what: String, value: String) -> Result<bool, String> {
+    blocking(move || controls::control(&what, &value).map(|()| true)).await
+}
+
 /// Signs that would make a command look different from what it is.
 fn hides(letter: char) -> bool {
     (letter.is_control() && letter != '\n') || matches!(letter, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
@@ -233,7 +238,7 @@ fn main() {
             app.manage(stella);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![call, start, choose_model, secret, set_secret, connect_cloud, disconnect_cloud, cloud_models, cloud_generate, add_server, remove_server, ask_server, programs, open_program, close_program, run_command, plan_folder, sort_folder, notify])
+        .invoke_handler(tauri::generate_handler![call, start, choose_model, secret, set_secret, connect_cloud, disconnect_cloud, cloud_models, cloud_generate, add_server, remove_server, ask_server, programs, open_program, close_program, control, run_command, plan_folder, sort_folder, notify])
         .run(tauri::generate_context!())
         .expect("Stella could not start");
 }

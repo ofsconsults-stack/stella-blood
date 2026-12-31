@@ -1,4 +1,5 @@
 import type { Assistant } from './assistant.ts'
+import { withNames, type Attached } from './attach.ts'
 import type { Done, Step } from './agent/work.ts'
 import type { AppHost, Learned } from './host.ts'
 
@@ -21,6 +22,7 @@ export interface ChatState {
   id: number | null
   turns: Turn[]
   busy: boolean
+  attached: Attached[]
   /** Changes whenever the list of saved chats may have changed. */
   version: number
 }
@@ -45,7 +47,7 @@ export function footnote({ done, answer, forgot, lost }: Turn): string {
 export class Chat {
   #assistant: Assistant
   #host: AppHost
-  #state: ChatState = { id: null, turns: [], busy: false, version: 0 }
+  #state: ChatState = { id: null, turns: [], busy: false, attached: [], version: 0 }
   #listeners = new Set<() => void>()
 
   constructor(assistant: Assistant, host: AppHost) {
@@ -64,13 +66,16 @@ export class Chat {
   }
 
   /** Starts an empty chat, unless a reply is being written. */
-  clear = () => { if (!this.#state.busy) this.#show({ id: null, turns: [] }) }
+  clear = () => { if (!this.#state.busy) this.#show({ id: null, turns: [], attached: [] }) }
+
+  attach = (one: Attached) => this.#show({ attached: [...this.#state.attached.filter(({ name }) => name !== one.name), one] })
+  detach = (name: string) => this.#show({ attached: this.#state.attached.filter((one) => one.name !== name) })
 
   async open(id: number) {
     if (this.#state.busy) return
     const saved = await this.#host.turns(id)
     // A question may have been sent while the turns were read.
-    if (!this.#state.busy) this.#show({ id, turns: saved.map(({ done, ...turn }) => ({ ...turn, forgot: 0, learned: [], done: done ?? undefined, lost: !done })) })
+    if (!this.#state.busy) this.#show({ id, attached: [], turns: saved.map(({ done, ...turn }) => ({ ...turn, forgot: 0, learned: [], done: done ?? undefined, lost: !done })) })
   }
 
   /** Shows what came from another device. */
@@ -99,14 +104,15 @@ export class Chat {
   /** Failures become part of the turn. */
   async send(question: string, thinkLonger: boolean) {
     if (this.#state.busy) return
+    const { attached } = this.#state
     const recent = this.#state.turns.at(-1)?.steps.map((step) => step.skill) ?? []
     // Below zero, so that it can't be the id of a saved turn.
     const id = -Date.now()
     const change = (update: (turn: Turn) => Partial<Turn>) => this.#change(id, update)
-    this.#show({ busy: true, turns: [...this.#state.turns, { id, question, thought: '', answer: '', forgot: 0, steps: [], learned: [] }] })
+    this.#show({ busy: true, turns: [...this.#state.turns, { id, question: withNames(question, attached), thought: '', answer: '', forgot: 0, steps: [], learned: [] }] })
     try {
       const outcome = await this.#assistant.ask({
-        chatId: this.#state.id, question, thinkLonger, recent,
+        chatId: this.#state.id, question, attached, thinkLonger, recent,
         onBegin: (begun) => { this.#show({ id: begun.chat }); change(() => ({ learned: begun.learned })) },
         // What it wrote before using a tool was not the answer yet.
         onRound: () => change((turn) => ({ answer: '', thought: turn.thought && `${turn.thought.trimEnd()}\n\n` })),

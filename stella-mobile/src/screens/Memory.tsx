@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { View } from 'react-native'
+import { Keyboard, View } from 'react-native'
 import { textOf } from '../../../shared/chat.ts'
 import type { AppHost, Memory } from '../../../shared/host.ts'
 import { Button, Callout, Card, Field, IconButton, Page, styles, Words } from '../parts/ui.tsx'
@@ -20,7 +20,7 @@ export function MemoryScreen({ host, onBack }: { host: AppHost; onBack(): void }
     }
   }
   useEffect(() => { void run(async () => {}) }, [])
-  const add = () => void run(async () => { if (await host.addMemory(draft.trim()) === null) setMessage('Stella already remembers this.'); setDraft('') })
+  const add = () => { Keyboard.dismiss(); void run(async () => { if (await host.addMemory(draft.trim()) === null) setMessage('Stella already remembers this.'); setDraft('') }) }
   return (
     <Page title="Memory" about="Stella uses this in every chat. It is stored only on this device, so keep passwords out of it." onBack={onBack}>
       <View style={{ gap: 8 }}>

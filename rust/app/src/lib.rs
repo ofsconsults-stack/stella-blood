@@ -85,6 +85,8 @@ pub enum Command {
     ReadFile { path: String },
     /// The text of a PDF file.
     ReadPdf { path: String },
+    /// The same for a file that the user attached.
+    PdfText { bytes: String },
     WriteFile { path: String, bytes: String },
     DeleteFile { path: String },
     SystemInfo,
@@ -297,6 +299,7 @@ impl Inner {
             WriteFile { path, bytes: text } => to_json(self.folder()?.write(&path, &bytes(&text)?)?),
             DeleteFile { path } => to_json(self.folder()?.delete(&path)?),
             ReadPdf { path } => Ok(stella_device::pdf::text(&self.folder()?.read(&path)?)?.into()),
+            PdfText { bytes: text } => Ok(stella_device::pdf::text(&bytes(&text)?)?.into()),
             SystemInfo => to_json(system::info()?),
             Servers => {
                 let all = self.store()?.settings(SERVERS)?;

@@ -5,8 +5,8 @@ import { Progress, Switch } from './controls.tsx'
 import { Icon } from './Icon.tsx'
 import { Star, type Mood } from './Star.tsx'
 
-const SAYS: Record<VoiceState['phase'], string> = { off: '', starting: 'Getting ready', waiting: 'Say something', hearing: 'Listening', thinking: 'Thinking', speaking: 'Speaking' }
-const MOODS: Record<VoiceState['phase'], Mood> = { off: 'idle', starting: 'loading', waiting: 'idle', hearing: 'idle', thinking: 'thinking', speaking: 'writing' }
+const SAYS: Record<VoiceState['phase'], string> = { off: '', asleep: '', starting: 'Getting ready', waiting: 'Say something', hearing: 'Listening', thinking: 'Thinking', speaking: 'Speaking' }
+const MOODS: Record<VoiceState['phase'], Mood> = { off: 'idle', asleep: 'idle', starting: 'loading', waiting: 'idle', hearing: 'idle', thinking: 'thinking', speaking: 'writing' }
 
 /** Takes the place of the message box during a conversation by voice. */
 export function VoiceBar({ voice }: { voice: Voice }) {
@@ -23,7 +23,7 @@ export function VoiceBar({ voice }: { voice: Voice }) {
 
 /** The language, its files and how to talk. In Settings, and before the first voice chat. */
 export function VoiceSetup({ voice }: { voice: Voice }) {
-  const { languages, language, headphones, download, problem } = useSyncExternalStore(voice.subscribe, voice.state)
+  const { languages, language, headphones, byName, download, problem } = useSyncExternalStore(voice.subscribe, voice.state)
   const size = languages.find(({ code }) => code === language)?.size ?? 0
   return (
     <>
@@ -37,6 +37,12 @@ export function VoiceSetup({ voice }: { voice: Voice }) {
         <span>I use headphones<small>Then you can interrupt Stella by talking. Without them, it would hear itself.</small></span>
         <Switch label="I use headphones" checked={headphones} onChange={(on) => void voice.setHeadphones(on)} />
       </div>
+      {size === 0 && (
+        <div className="setting">
+          <span>Listen for "Hey Stella"<small>The microphone then stays on while Stella is open. What it hears stays on this device, and is forgotten unless you call Stella.</small></span>
+          <Switch label="Listen for Hey Stella" checked={byName} onChange={(on) => void voice.setByName(on)} />
+        </div>
+      )}
       {download ? (
         <div className="voice-files">
           <Progress label="Download for voice" done={download.done} total={download.total} />

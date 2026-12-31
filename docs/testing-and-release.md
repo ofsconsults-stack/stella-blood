@@ -13,8 +13,8 @@
 | Mobile app | Playwright's Android driver, which taps and types in the installed app on Google's emulator | Every push |
 
 The Android driver of Playwright is experimental, but it does see the buttons and texts of React Native. The emulator is free and
-open source. 64-bit ARM apps only run on its images from Android 11 on. The app for Android 7 is therefore built for x86 and without the
-engine, which tests everything but local models, voice chats and the device link on that version.
+open source. 64-bit ARM apps only run well on its newer images, so Android 14 tests the real app. For Android 7 and 11 the app is built for x86 and
+without the engine, which tests everything but local models, voice chats and the device link on those versions.
 
 The pictures of the last run on each emulator are on the branches `ci-pictures-24`, `-30` and `-34`.
 

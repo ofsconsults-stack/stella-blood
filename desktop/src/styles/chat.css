@@ -38,6 +38,10 @@ details p { margin-top: 0.4rem; }
 .composer { display: grid; gap: 0.2rem; padding: 0.5rem; background: var(--raised); border: 1px solid var(--edge); border-radius: 1.2rem; }
 .composer:focus-within { border-color: var(--violet); box-shadow: 0 0 0 1px var(--violet); }
 .composer textarea { field-sizing: content; max-height: min(12rem, 35dvh); resize: none; padding: 0.45rem 0.6rem; background: none; border: 0; outline: none; }
+.attached { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0; padding: 0.2rem; list-style: none; }
+.attached li { display: flex; align-items: center; gap: 0.5rem; max-width: 100%; padding-left: 0.6rem; background: var(--tint); border-radius: 0.8rem; font-size: 0.9rem; }
+.attached span { overflow: hidden; max-width: 14rem; text-overflow: ellipsis; white-space: nowrap; }
+.attached img { width: 2rem; height: 2rem; border-radius: 0.4rem; object-fit: cover; }
 .composer-foot { display: flex; align-items: center; gap: 0.5rem; }
 .think { position: relative; display: inline-flex; align-items: center; gap: 0.4rem; min-height: var(--touch); padding: 0.2rem 0.75rem; border-radius: var(--round); color: var(--soft); font-size: 0.9rem; cursor: pointer; white-space: nowrap; }
 .think:hover { background: var(--tint); }
@@ -66,3 +70,9 @@ details p { margin-top: 0.4rem; }
 .star[data-mood='loading'] g { animation: glow 1.8s ease-in-out infinite; }
 .star[data-mood='loading'] .star-speak { animation-delay: -0.9s; }
 @keyframes glow { 50% { opacity: 0.4; } }
+/* Next to the buttons, the words about privacy would get three lines. */
+@media (max-width: 30em) {
+  .composer-foot { flex-wrap: wrap; row-gap: 0; }
+  .composer-foot .where-it-goes { order: -1; flex: 0 0 100%; margin: 0; padding-left: 0.6rem; }
+  .composer-foot > .main-action { margin-left: auto; }
+}

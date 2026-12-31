@@ -39,6 +39,8 @@ export interface SkillHost {
   folders: { plan(folder: FullFolder): Promise<Move[]>; sort(folder: FullFolder, moves: Move[], back: boolean): Promise<Move[]> }
   /** Phones only. */
   phone: { battery(): Promise<{ battery: number; charging: boolean }>; alarm(hour: number, minute: number, label: string): Promise<void>; timer(seconds: number, label: string): Promise<void>; torch(on: boolean): Promise<void>; settings(page: string): Promise<void> }
+  /** Loudness and brightness in percent, or `up`, `down` and `mute`. False if the user has to do it on the page that opened. */
+  control(what: 'volume' | 'brightness' | 'media', value: string): Promise<boolean>
   /** Computers only. Shows a message of the system. */
   notify(title: string, text: string): Promise<void>
   sleep(ms: number): Promise<void>
@@ -87,7 +89,7 @@ export interface SkillInfo {
   /** The only addresses that the skill may reach on the internet. */
   hosts: string[]
   /** Parts of the host besides `fetch` and `sleep`. */
-  needs: ('lan' | 'secrets' | 'store' | 'agents' | 'files' | 'web' | 'system' | 'open' | 'apps' | 'terminal' | 'folders' | 'phone' | 'notify')[]
+  needs: ('lan' | 'secrets' | 'store' | 'agents' | 'files' | 'web' | 'system' | 'open' | 'apps' | 'terminal' | 'folders' | 'phone' | 'notify' | 'control')[]
   /** Skills with tools that a guide needs. */
   uses: string[]
   /** What to call the key that the user must enter, if the skill needs one. It is kept as `<name>.key`. */

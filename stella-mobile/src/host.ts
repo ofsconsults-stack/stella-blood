@@ -3,6 +3,7 @@ import * as DocumentPicker from 'expo-document-picker'
 import * as SecureStore from 'expo-secure-store'
 import * as Speech from 'expo-speech'
 import { Alert, Linking, PermissionsAndroid, Platform } from 'react-native'
+import { LARGEST, PICTURE_SIDE } from '../../shared/attach.ts'
 import { fromBase64, nativeHost, NOT_A_COMPUTER, type AppHost, type Call, type DeviceHost } from '../../shared/host.ts'
 
 declare class StellaCore extends NativeModule<{ onLetter(event: { letter: string }): void }> {
@@ -18,6 +19,9 @@ declare class StellaCore extends NativeModule<{ onLetter(event: { letter: string
   /** An intent of Android. False if no app can do it. */
   ask(action: string, address: string | null, values: Record<string, string | number | boolean>): boolean
   torch(on: boolean): boolean
+  volume(value: string): void
+  media(value: string): void
+  picked(address: string, picture: boolean, side: number): Promise<string>
 }
 
 /** The key store only takes these letters in names. */
@@ -63,6 +67,13 @@ function device(core: StellaCore): DeviceHost {
         return near[0]
       },
       close: async () => { throw new Error('Phones don\'t let an app close others.') },
+    },
+    control: async (what, value) => {
+      android()
+      if (what === 'brightness') { ask('android.settings.DISPLAY_SETTINGS'); return false }
+      if (what === 'volume') core.volume(value)
+      else core.media(value)
+      return true
     },
     phone: {
       battery: async () => { const [battery, charging] = core.battery(); return { battery, charging } },
@@ -116,6 +127,15 @@ export async function getHost(): Promise<AppHost> {
       if (!file) return null
       await call('import_model', { path: decodeURIComponent(file.uri), name: file.name })
       return host.openModel(file.name)
+    },
+    pickFile: async (kind) => {
+      const { assets } = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, type: kind === 'picture' ? 'image/*' : '*/*' })
+      const file = assets?.[0]
+      if (!file) return null
+      if ((file.size ?? 0) > LARGEST) throw new Error('Files can have up to 20 MB.')
+      const picture = kind === 'picture' || (file.mimeType ?? '').startsWith('image/')
+      const data = await core.picked(file.uri, picture, PICTURE_SIDE)
+      return picture ? { name: file.name, picture: `data:image/jpeg;base64,${data}` } : { name: file.name, bytes: fromBase64(data) }
     },
     listen: async (language, interrupt, onEvent) => {
       if (Platform.OS === 'android') {

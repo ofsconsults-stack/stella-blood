@@ -46,6 +46,7 @@ export async function getHost(): Promise<Host> {
     device: {
       ...NOT_A_PHONE,
       apps: { list: () => invoke('programs'), open: (name) => invoke('open_program', { name }), close: (name) => invoke('close_program', { name }) },
+      control: (what, value) => invoke('control', { what, value }),
       terminal: { run: (command) => invoke('run_command', { command }) },
       folders: { plan: (folder) => invoke('plan_folder', { folder }), sort: (folder, moves, back) => invoke('sort_folder', { folder, moves, back }) },
       notify: (title, text) => invoke('notify', { title, text }),
