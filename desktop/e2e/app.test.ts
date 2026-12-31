@@ -1,5 +1,5 @@
 import { chromium, expect, test, type Browser, type Page } from '@playwright/test'
-import { spawn, type ChildProcess } from 'node:child_process'
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 
 /** Set STELLA_EXE to the built app and STELLA_MODEL to a GGUF file. */
 const { STELLA_EXE, STELLA_MODEL } = process.env
@@ -10,16 +10,32 @@ let page: Page
 
 test.describe.configure({ mode: 'serial' })
 
+/** Says why the window can't be reached: did the app end, or is only the debugging port missing? */
+function explain(output: string) {
+  const script = `
+    Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object CommandLine -NotMatch '--type=' | ForEach-Object { 'WEBVIEW ' + $_.CommandLine }
+    Get-Process stella -ErrorAction SilentlyContinue | ForEach-Object { 'WINDOW "' + $_.MainWindowTitle + '" responding ' + $_.Responding }
+    Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='Application Error'} -MaxEvents 2 -ErrorAction SilentlyContinue | ForEach-Object { 'CRASH ' + $_.Message }`
+  const seen = spawnSync('powershell', ['-NoProfile', '-Command', script], { encoding: 'utf8', timeout: 60_000 })
+  const report = `exit code ${app.exitCode}, signal ${app.signalCode}\nOUTPUT ${output}\n${seen.stdout}${seen.stderr}`
+  console.log(process.env.CI ? `\n::error title=Why the app was not reached::${report.slice(0, 3500).replaceAll('%', '%25').replaceAll('\r', '').replaceAll('\n', '%0A')}` : report)
+}
+
 test.beforeAll(async () => {
+  test.setTimeout(150_000)
+  let output = ''
   app = spawn(STELLA_EXE!, [STELLA_MODEL!], {
-    stdio: 'inherit',
+    stdio: ['ignore', 'pipe', 'pipe'],
     env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}` },
   })
-  await expect(async () => {
+  app.stdout!.on('data', (data) => { output += data })
+  app.stderr!.on('data', (data) => { output += data })
+  const connected = expect(async () => {
     browser = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`)
     page = browser.contexts()[0]!.pages()[0]!
     await expect(page.getByRole('heading', { name: 'Stella', exact: true })).toBeVisible()
   }).toPass({ timeout: 60_000 })
+  await connected.catch((error) => { explain(output); throw error })
 })
 
 test.afterAll(async () => {
