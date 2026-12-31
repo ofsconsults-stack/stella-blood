@@ -16,11 +16,14 @@ pub struct Message {
     /// The tools that this message called, in the form that `Call::to_json` returns.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tool_calls: Vec<Json>,
+    /// The message exactly as a cloud provider sent it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub raw: Option<Json>,
 }
 
 impl Message {
     pub fn new(role: &str, content: impl Into<String>) -> Message {
-        Message { role: role.into(), content: content.into(), reasoning_content: String::new(), tool_calls: Vec::new() }
+        Message { role: role.into(), content: content.into(), reasoning_content: String::new(), tool_calls: Vec::new(), raw: None }
     }
 }
 

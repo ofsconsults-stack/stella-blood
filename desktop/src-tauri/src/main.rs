@@ -3,7 +3,7 @@
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Arc;
-use stella_app::{App, Command, Places, server_name};
+use stella_app::{Access, App, CloudModel, Command, Places, Question, server_name};
 use stella_device::mcp::{Keys, Server};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
@@ -19,12 +19,11 @@ async fn call(command: Command, events: Channel<Value>, stella: State<'_, App>) 
     stella.call(command, Arc::new(move |event| events.send(event).is_ok())).await
 }
 
-/// Opens the model given on the command line, or else the one that was used last.
+/// Opens the model given on the command line. Null if there is none.
 #[tauri::command]
 async fn start(stella: State<'_, App>) -> Result<Option<Value>, String> {
-    let given = std::env::args_os().nth(1).map(PathBuf::from);
-    match given.or_else(|| stella.last_model()) {
-        Some(path) => stella.open_model(path).await.map(Some),
+    match std::env::args_os().nth(1).map(PathBuf::from) {
+        Some(path) => stella.open_file(path).await.map(Some),
         None => Ok(None),
     }
 }
@@ -35,7 +34,7 @@ async fn choose_model(app: AppHandle, stella: State<'_, App>) -> Result<Option<V
     let picked = blocking(move || Ok(app.dialog().file().set_title("Open a model").add_filter("GGUF model", &["gguf"]).blocking_pick_file())).await?;
     let Some(file) = picked else { return Ok(None) };
     let path = file.into_path().map_err(|error| error.to_string())?;
-    stella.open_model(path).await.map(Some)
+    stella.open_file(path).await.map(Some)
 }
 
 fn entry(key: &str) -> Result<keyring::Entry, String> {
@@ -58,9 +57,9 @@ fn write_secret(key: &str, value: Option<&str>) -> Result<(), String> {
     }
 }
 
-/// The keys of MCP servers never go back to the window.
+/// The keys of MCP servers and AI providers never go back to the window.
 fn for_skills(key: &str) -> Result<(), String> {
-    if key.starts_with("mcp.") { Err("That key belongs to a server.".into()) } else { Ok(()) }
+    if key.starts_with("mcp.") || key.starts_with("cloud.") { Err("That key belongs to a server or a provider.".into()) } else { Ok(()) }
 }
 
 #[tauri::command]
@@ -73,6 +72,37 @@ async fn secret(key: String) -> Result<Option<String>, String> {
 async fn set_secret(key: String, value: Option<String>) -> Result<(), String> {
     for_skills(&key)?;
     blocking(move || write_secret(&key, value.as_deref())).await
+}
+
+/// The key is only saved if the provider accepts it. Returns the models it can use.
+#[tauri::command]
+async fn connect_cloud(provider: String, access: Access, stella: State<'_, App>) -> Result<Vec<CloudModel>, String> {
+    let models = stella.cloud_models(&provider, &access).await?;
+    let text = serde_json::to_string(&access).map_err(|error| error.to_string())?;
+    blocking(move || write_secret(&format!("cloud.{provider}"), Some(&text))).await?;
+    Ok(models)
+}
+
+#[tauri::command]
+async fn disconnect_cloud(provider: String) -> Result<(), String> {
+    blocking(move || write_secret(&format!("cloud.{provider}"), None)).await
+}
+
+async fn access(provider: &str) -> Result<Access, String> {
+    let key = format!("cloud.{provider}");
+    let text = blocking(move || read_secret(&key)).await?;
+    Ok(text.and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default())
+}
+
+#[tauri::command]
+async fn cloud_models(provider: String, stella: State<'_, App>) -> Result<Vec<CloudModel>, String> {
+    stella.cloud_models(&provider, &access(&provider).await?).await
+}
+
+#[tauri::command]
+async fn cloud_generate(question: Question, events: Channel<Value>, stella: State<'_, App>) -> Result<Value, String> {
+    let access = access(question.provider()).await?;
+    stella.cloud_generate(question, &access, Arc::new(move |event| events.send(event).is_ok())).await
 }
 
 /// Asks with a window of the system, which no text from a model or a server can answer. False if the user said no.
@@ -133,7 +163,7 @@ fn main() {
             app.manage(stella);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![call, start, choose_model, secret, set_secret, add_server, remove_server, ask_server])
+        .invoke_handler(tauri::generate_handler![call, start, choose_model, secret, set_secret, connect_cloud, disconnect_cloud, cloud_models, cloud_generate, add_server, remove_server, ask_server])
         .run(tauri::generate_context!())
         .expect("Stella could not start");
 }

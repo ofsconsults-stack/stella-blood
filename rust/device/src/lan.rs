@@ -17,6 +17,14 @@ pub struct Reply {
 }
 
 /// Addresses that only exist inside a home or office. Not this computer, whose own services trust it.
+/// This device or the home network, where plain http is good enough.
+pub fn is_near(address: IpAddr) -> bool {
+    match address {
+        IpAddr::V4(ip) => ip.is_loopback() || at_home(address),
+        IpAddr::V6(ip) => ip.is_loopback() || ip.is_unique_local() || ip.is_unicast_link_local(),
+    }
+}
+
 fn at_home(address: IpAddr) -> bool {
     matches!(address, IpAddr::V4(ip) if ip.is_private() || ip.is_link_local())
 }

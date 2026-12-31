@@ -55,8 +55,8 @@ export function generate(): Record<string, string> {
       '',
     ].join('\n')
   }
-  // The registry is the list of MCP servers on the Hub page.
-  const hosts = (platform: 'desktop' | 'mobile') => [...new Set([...all.filter(({ info }) => info.platforms.includes(platform)).flatMap(({ info }) => info.hosts), 'registry.modelcontextprotocol.io'])].sort()
+  // The lists of MCP servers on the Hub page and of models on the Models page.
+  const hosts = (platform: 'desktop' | 'mobile') => [...new Set([...all.filter(({ info }) => info.platforms.includes(platform)).flatMap(({ info }) => info.hosts), 'registry.modelcontextprotocol.io', 'huggingface.co'])].sort()
   return {
     'skills/index.desktop.ts': index('desktop'),
     'skills/index.mobile.ts': index('mobile'),

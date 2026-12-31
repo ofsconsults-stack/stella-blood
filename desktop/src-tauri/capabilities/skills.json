@@ -67,6 +67,9 @@
           "url": "https://hub.docker.com/*"
         },
         {
+          "url": "https://huggingface.co/*"
+        },
+        {
           "url": "https://iptv-org.github.io/*"
         },
         {

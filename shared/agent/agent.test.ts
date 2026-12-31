@@ -68,6 +68,15 @@ test('mistakes and failures are told to the model, and repeats are not run again
   assert.match(seen[3]!.messages.at(-1)!.content, /You already did this/)
 })
 
+test('a model that only promises to act is told to go ahead, once', async () => {
+  const { outcome, seen } = await play([reply("I'll get the current weather in Lagos for you."), reply('', [call('Lagos')]), reply('It is hot.')])
+  assert.equal(outcome.answer, 'It is hot.')
+  assert.equal(outcome.steps.length, 1)
+  assert.equal(seen[1]!.messages.at(-1)!.content, 'Go ahead and use the tool now.')
+  assert.equal((await play([reply('Let me check.'), reply('Let me check.')])).outcome.answer, 'Let me check.')
+  assert.equal((await play([reply('Let me know what you need.')])).seen.length, 1)
+})
+
 test('it ends even if the model never stops calling', async () => {
   const { outcome, seen } = await play([reply('', [call('A')]), reply('', [call('B')]), reply('Enough.', [call('C')])], 2)
   assert.equal(outcome.answer, 'Enough.')

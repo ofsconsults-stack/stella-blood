@@ -3,19 +3,22 @@
 //! `Command` but a method of its own, so that each app can ask first.
 
 mod chat;
+mod cloud;
 mod engine;
 
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use chat::{Chat, ModelView, lock};
 use chat_format::Message;
+pub use cloud::{Access, CloudModel, Question};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use stella_device::files::Folder;
 use stella_device::mcp::{Connection, Keys, Server};
-use stella_device::{lan, system, web};
+use stella_device::{download, lan, system, web};
 use stella_store::{Fact, Store};
 
 /// Gets the parts of a reply while it is written. Returns false if nobody listens any more.
@@ -23,6 +26,8 @@ pub type Show = Arc<dyn Fn(Value) -> bool + Send + Sync>;
 
 /// The settings of this scope can only be changed by `add_server` and `remove_server`.
 const SERVERS: &str = "mcp";
+/// Models that stay where the user keeps them. The keys are paths, and only a file window adds them.
+const OUTSIDE: &str = "models";
 
 pub struct Places {
     /// The folder with the Blood core and the engines.
@@ -37,6 +42,8 @@ struct Inner {
     chat: Chat,
     store: Result<Mutex<Store>, String>,
     servers: Mutex<HashMap<String, Arc<Connection>>>,
+    /// The downloads that run now, and what stops them.
+    downloads: Mutex<HashMap<String, Arc<AtomicBool>>>,
     places: Places,
 }
 
@@ -76,6 +83,35 @@ pub enum Command {
     LanBroadcast { port: u16, data: String, ms: u64 },
     ReadPage { url: String },
     Servers,
+    /// The models on this device.
+    Models,
+    /// Opens the model that was used last. Null if there is none.
+    OpenLast,
+    OpenModel { id: String },
+    /// Frees its memory. The file stays.
+    CloseModel,
+    /// Deletes a file from Stella's own folder. A file outside of it is only taken off the list.
+    DeleteModel { id: String },
+    /// Goes on where an earlier download of the same file ended. False if it was stopped.
+    Download { name: String, url: String, sha256: String },
+    StopDownload { name: String },
+}
+
+#[derive(Serialize)]
+struct LocalModel {
+    id: String,
+    name: String,
+    size: u64,
+    /// In Stella's own folder.
+    own: bool,
+    /// The download was stopped before its end.
+    partial: bool,
+}
+
+/// Model names come from the internet or from the user's files.
+fn model_name(name: &str) -> Result<&str, String> {
+    let good = name.len() <= 150 && name.ends_with(".gguf") && !name.starts_with('.') && !name.contains(['/', '\\', '\0', ':']);
+    if good { Ok(name) } else { Err("A model is a file that ends in .gguf.".into()) }
 }
 
 fn to_json(value: impl Serialize) -> Result<Value, String> {
@@ -95,14 +131,90 @@ impl Inner {
         Folder::open(self.places.files.clone())
     }
 
+    fn models_folder(&self) -> Result<PathBuf, String> {
+        let folder = self.places.data.join("models");
+        std::fs::create_dir_all(&folder).map_err(|error| format!("Stella could not create the folder for models: {error}"))?;
+        Ok(folder)
+    }
+
+    fn models(&self) -> Result<Vec<LocalModel>, String> {
+        let mut all = Vec::new();
+        let busy: Vec<String> = lock(&self.downloads).keys().cloned().collect();
+        for entry in std::fs::read_dir(self.models_folder()?).map_err(|error| error.to_string())?.flatten() {
+            let file = entry.file_name().to_string_lossy().into_owned();
+            let (name, partial) = match file.strip_suffix(".part") {
+                Some(name) => (format!("{name}.gguf"), true),
+                None => (file, false),
+            };
+            if model_name(&name).is_ok() && !(partial && busy.contains(&name)) {
+                all.push(LocalModel { id: name.clone(), name, size: entry.metadata().map_or(0, |data| data.len()), own: true, partial });
+            }
+        }
+        for (path, _) in self.store()?.settings(OUTSIDE)? {
+            // A disk that is not connected now may come back, so the entry stays saved.
+            if let Ok(data) = std::fs::metadata(&path) {
+                let name = Path::new(&path).file_name().unwrap_or_default().to_string_lossy().into_owned();
+                all.push(LocalModel { id: path, name, size: data.len(), own: false, partial: false });
+            }
+        }
+        all.sort_by_key(|model| model.name.to_lowercase());
+        Ok(all)
+    }
+
+    /// Where a model is, if the user has it.
+    fn model_path(&self, id: &str) -> Result<PathBuf, String> {
+        let known = self.models()?.into_iter().find(|model| model.id == id && !model.partial).ok_or("This model is not here any more.")?;
+        Ok(if known.own { self.models_folder()?.join(known.name) } else { PathBuf::from(known.id) })
+    }
+
+    fn delete_model(&self, id: &str) -> Result<(), String> {
+        if self.store()?.setting(OUTSIDE, id)?.is_some() {
+            return self.store()?.set_setting(OUTSIDE, id, None);
+        }
+        let file = self.models_folder()?.join(model_name(id)?);
+        if self.last_model().is_some_and(|last| last == file) {
+            // Windows can't delete a file that is in use.
+            self.chat.stop();
+            self.chat.close();
+        }
+        let gone = |file: &Path| match std::fs::remove_file(file) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(format!("The model could not be deleted: {error}")),
+            _ => Ok(()),
+        };
+        gone(&file.with_extension("part"))?;
+        gone(&file)
+    }
+
+    fn last_model_file(&self) -> PathBuf {
+        self.places.data.join("last-model.txt")
+    }
+
+    /// The model that was used last, if it is still there.
+    fn last_model(&self) -> Option<PathBuf> {
+        std::fs::read_to_string(self.last_model_file()).ok().map(PathBuf::from).filter(|path| path.exists())
+    }
+
+    /// Opens a model and remembers it for the next start.
+    fn open_model(&self, path: &Path) -> Result<Value, String> {
+        let mut view = self.chat.open(path)?;
+        // From another folder, a relative path would lead nowhere.
+        let path = std::path::absolute(path).unwrap_or(path.to_owned());
+        if let Some(text) = path.to_str() {
+            if path.parent() != Some(self.models_folder()?.as_path()) {
+                view.id = text.to_string();
+                self.store()?.set_setting(OUTSIDE, text, Some(&true.into()))?;
+            }
+            // Only a convenience, so a failure doesn't matter.
+            let _ = std::fs::write(self.last_model_file(), text);
+        }
+        to_json(view)
+    }
+
     /// Work that may take a moment, but never waits for the network.
     fn run(&self, command: Command, show: &Show) -> Result<Value, String> {
         use Command::*;
         match command {
             Begin { chat_id, question } => {
-                if !self.chat.is_open() {
-                    return Err("Open a model first.".into());
-                }
                 let store = self.store()?;
                 let mut learned = Vec::new();
                 for fact in stella_store::learn(&question) {
@@ -133,7 +245,7 @@ impl Inner {
             SaveAgent { id, data } => to_json(self.store()?.save_agent(id, &data)?),
             DeleteAgent { id } => to_json(self.store()?.delete_agent(id)?),
             Setting { scope, key } => to_json(self.store()?.setting(&scope, &key)?),
-            SetSetting { scope, .. } if scope == SERVERS => Err("Servers are added on the Hub page.".into()),
+            SetSetting { scope, .. } if scope == SERVERS || scope == OUTSIDE => Err("Servers and models have their own pages.".into()),
             SetSetting { scope, key, value } => to_json(self.store()?.set_setting(&scope, &key, value.as_ref())?),
             Files => to_json(self.folder()?.list()?),
             ReadFile { path } => Ok(BASE64.encode(self.folder()?.read(&path)?).into()),
@@ -145,7 +257,22 @@ impl Inner {
                 let known = all.into_iter().filter(|(_, server)| serde_json::from_value::<Server>(server.clone()).is_ok());
                 Ok(known.map(|(name, server)| json!({"name": name, "server": server})).collect())
             }
-            LanTcp { .. } | LanBroadcast { .. } | ReadPage { .. } => unreachable!("`call` does these"),
+            Models => to_json(self.models()?),
+            OpenLast => self.last_model().map_or(Ok(Value::Null), |path| self.open_model(&path)),
+            OpenModel { id } => self.open_model(&self.model_path(&id)?),
+            CloseModel => {
+                self.chat.stop();
+                self.chat.close();
+                Ok(Value::Null)
+            }
+            DeleteModel { id } => to_json(self.delete_model(&id)?),
+            StopDownload { name } => {
+                if let Some(stop) = lock(&self.downloads).get(&name) {
+                    stop.store(true, Ordering::SeqCst);
+                }
+                Ok(Value::Null)
+            }
+            Download { .. } | LanTcp { .. } | LanBroadcast { .. } | ReadPage { .. } => unreachable!("`call` does these"),
         }
     }
 }
@@ -157,7 +284,7 @@ impl App {
             .map_err(|error| format!("Stella could not create the folder for your chats: {error}"))
             .and_then(|()| Store::open(&places.data.join("stella.db")))
             .map(Mutex::new);
-        App(Arc::new(Inner { chat: Chat::new(places.engines.clone()), store, servers: Mutex::default(), places }))
+        App(Arc::new(Inner { chat: Chat::new(places.engines.clone()), store, servers: Mutex::default(), downloads: Mutex::default(), places }))
     }
 
     async fn blocking<T: Send + 'static>(&self, work: impl FnOnce(&Inner) -> Result<T, String> + Send + 'static) -> Result<T, String> {
@@ -173,39 +300,54 @@ impl App {
                 Ok(replies.into_iter().map(|reply| json!({"host": reply.host, "data": BASE64.encode(reply.data)})).collect())
             }
             Command::ReadPage { url } => to_json(web::read(&url).await?),
+            Command::Download { name, url, sha256 } => {
+                let file = self.0.models_folder()?.join(model_name(&name)?);
+                // The screen only offers models from here. Their servers may send us on to another one.
+                if !url.starts_with("https://huggingface.co/") {
+                    return Err("Models come from huggingface.co.".into());
+                }
+                let stop = Arc::new(AtomicBool::new(false));
+                if lock(&self.0.downloads).insert(name.clone(), stop.clone()).is_some() {
+                    return Err("This model is already being downloaded.".into());
+                }
+                let progress = move |done: u64, total: u64| show(json!({"done": done, "total": total})) && !stop.load(Ordering::SeqCst);
+                let whole = download::file(&url, &sha256, &file, progress).await;
+                lock(&self.0.downloads).remove(&name);
+                whole.map(Value::Bool)
+            }
             command => self.blocking(move |inner| inner.run(command, &show)).await,
         }
     }
 
-    fn last_model_file(&self) -> PathBuf {
-        self.0.places.data.join("last-model.txt")
+    /// For a file that the user picked in a window of the system, or named when they started Stella.
+    pub async fn open_file(&self, path: PathBuf) -> Result<Value, String> {
+        self.blocking(move |inner| inner.open_model(&path)).await
     }
 
-    /// The model that was used last, if it is still there.
-    pub fn last_model(&self) -> Option<PathBuf> {
-        std::fs::read_to_string(self.last_model_file()).ok().map(PathBuf::from).filter(|path| path.exists())
-    }
-
-    /// Opens a model and remembers it for the next start.
-    pub async fn open_model(&self, path: PathBuf) -> Result<Value, String> {
-        let opened = path.clone();
-        let view: ModelView = self.blocking(move |inner| inner.chat.open(&opened)).await?;
-        // From another folder, a relative path would lead nowhere.
-        if let Some(path) = std::path::absolute(&path).unwrap_or(path).to_str() {
-            // Only a convenience, so a failure doesn't matter.
-            let _ = std::fs::write(self.last_model_file(), path);
-        }
-        to_json(view)
-    }
-
-    /// Lets go of the file, so that it can be deleted.
-    pub async fn close_model(&self) -> Result<(), String> {
-        self.blocking(|inner| {
-            inner.chat.stop();
-            inner.chat.close();
-            Ok(())
+    /// Takes a file that the user picked into Stella's own folder. Phones only lend files to an app.
+    pub async fn import_model(&self, from: PathBuf, name: String) -> Result<(), String> {
+        self.blocking(move |inner| {
+            let file = inner.models_folder()?.join(model_name(&name)?);
+            let part = file.with_extension("part");
+            // Between two storages, a file can only be copied.
+            let moved = std::fs::rename(&from, &file).or_else(|_| {
+                std::fs::copy(&from, &part).and_then(|_| std::fs::rename(&part, &file)).and_then(|()| std::fs::remove_file(&from))
+            });
+            moved.map_err(|error| format!("The model could not be copied: {error}"))
         })
         .await
+    }
+
+    /// The models that a key can use, which also shows that it works.
+    pub async fn cloud_models(&self, provider: &str, access: &Access) -> Result<Vec<CloudModel>, String> {
+        cloud::models(provider, access).await
+    }
+
+    /// Like `Command::Generate`, but on the server of a provider. `Command::Stop` ends it too.
+    pub async fn cloud_generate(&self, question: Question, access: &Access, show: Show) -> Result<Value, String> {
+        let stop = &self.0.chat.stop;
+        stop.store(false, Ordering::SeqCst);
+        to_json(cloud::generate(question, access, &show, stop).await?)
     }
 
     /// Opens a model and answers one question, without saving anything.
@@ -293,7 +435,6 @@ mod tests {
 
         let id = call(&app, json!({"command": "save_agent", "id": null, "data": {"goal": "g"}})).await.unwrap();
         assert_eq!(call(&app, json!({"command": "agents"})).await.unwrap(), json!([{"id": id, "data": {"goal": "g"}}]));
-        assert_eq!(call(&app, json!({"command": "begin", "chatId": null, "question": "Hi"})).await.unwrap_err(), "Open a model first.");
         assert_eq!(call(&app, json!({"command": "generate", "messages": [], "tools": [], "thinkLonger": false})).await.unwrap_err(), "Open a model first.");
         assert!(call(&app, json!({"command": "lan_tcp", "host": "8.8.8.8", "port": 80, "data": ""})).await.is_err());
         assert!(call(&app, json!({"command": "read_page", "url": "http://127.0.0.1"})).await.is_err());
@@ -310,8 +451,32 @@ mod tests {
         app.remove_server("x".into()).await.unwrap();
         assert_eq!(call(&app, json!({"command": "servers"})).await.unwrap(), json!([]));
 
-        assert!(app.last_model().is_none());
-        assert!(app.open_model(folder.join("no.gguf")).await.is_err());
+        assert_eq!(call(&app, json!({"command": "open_last"})).await.unwrap(), Value::Null);
+        let own = folder.join("data/models");
+        std::fs::create_dir_all(&own).unwrap();
+        for file in ["b.gguf", "c.part", "notes.txt"] {
+            std::fs::write(own.join(file), "x").unwrap();
+        }
+        std::fs::write(folder.join("picked"), "x").unwrap();
+        app.import_model(folder.join("picked"), "a.gguf".into()).await.unwrap();
+        let models = call(&app, json!({"command": "models"})).await.unwrap();
+        let short: Vec<_> = models.as_array().unwrap().iter().map(|m| (m["name"].as_str().unwrap(), m["partial"].as_bool().unwrap())).collect();
+        assert_eq!(short, [("a.gguf", false), ("b.gguf", false), ("c.gguf", true)]);
+        for id in ["c.gguf", "../stella.db", "x/a.gguf", "..\\a.gguf", "nothing.gguf"] {
+            assert!(call(&app, json!({"command": "open_model", "id": id})).await.is_err(), "{id}");
+        }
+        // Without the engine it can't open, but it says so.
+        assert!(!call(&app, json!({"command": "open_model", "id": "a.gguf"})).await.unwrap_err().contains("not here"));
+        for id in ["a.gguf", "c.gguf"] {
+            call(&app, json!({"command": "delete_model", "id": id})).await.unwrap();
+        }
+        assert!(call(&app, json!({"command": "delete_model", "id": "../stella.db"})).await.is_err());
+        assert_eq!(call(&app, json!({"command": "models"})).await.unwrap().as_array().unwrap().len(), 1);
+        assert!(call(&app, json!({"command": "set_setting", "scope": "models", "key": "C:/secret.gguf", "value": true})).await.is_err());
+        for (name, url) in [("a.gguf", "https://bad.example/a.gguf"), ("../a.gguf", "https://huggingface.co/a.gguf")] {
+            assert!(call(&app, json!({"command": "download", "name": name, "url": url, "sha256": ""})).await.is_err());
+        }
+        assert!(app.open_file(folder.join("no.gguf")).await.is_err());
         drop(app);
         std::fs::remove_dir_all(&folder).unwrap();
     }

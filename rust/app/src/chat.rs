@@ -22,12 +22,14 @@ pub struct Chat {
     model: Mutex<Option<Model>>,
     /// Separate from `model`, which is locked while a reply is being written.
     canceller: Mutex<Option<Canceller>>,
-    stop: AtomicBool,
+    pub stop: AtomicBool,
 }
 
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelView {
+    /// As in the list of models.
+    pub id: String,
     pub name: String,
     context: u32,
     can_think_longer: bool,
@@ -38,28 +40,27 @@ pub struct ModelView {
 pub struct Reply {
     pub thought: String,
     pub answer: String,
-    calls: Vec<Call>,
+    pub calls: Vec<Call>,
+    /// What a cloud provider sent, if it has to be sent back.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub raw: Option<Value>,
     /// How many of the oldest messages no longer fitted.
-    forgot: usize,
-    done: Done,
+    pub forgot: usize,
+    pub done: Done,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Done {
-    tokens: u32,
-    seconds: f64,
-    stopped: bool,
-    cut_short: bool,
+pub struct Done {
+    pub tokens: u32,
+    pub seconds: f64,
+    pub stopped: bool,
+    pub cut_short: bool,
 }
 
 impl Chat {
     pub fn new(engines: PathBuf) -> Chat {
         Chat { engines, model: Mutex::new(None), canceller: Mutex::new(None), stop: AtomicBool::new(false) }
-    }
-
-    pub fn is_open(&self) -> bool {
-        lock(&self.canceller).is_some()
     }
 
     pub fn close(&self) {
@@ -74,6 +75,7 @@ impl Chat {
         let mut slot = lock(&self.model);
         let model = Model::open(&self.engines, path, CONTEXT)?;
         let view = ModelView {
+            id: path.file_name().unwrap_or_default().to_string_lossy().into_owned(),
             name: path.file_stem().unwrap_or_default().to_string_lossy().into_owned(),
             context: model.ctx,
             can_think_longer: prompt::supports_effort(&model.template),
@@ -137,7 +139,7 @@ impl Chat {
                 continue;
             }
             let done = done(stats, first.map_or(0.0, |start| start.elapsed().as_secs_f64()))?;
-            return Ok(Reply { thought, answer, calls: prompt::parse_calls(&calls), forgot: forgotten, done });
+            return Ok(Reply { thought, answer, calls: prompt::parse_calls(&calls), raw: None, forgot: forgotten, done });
         }
     }
 }

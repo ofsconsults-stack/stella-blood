@@ -1,9 +1,10 @@
 import type { IndexedSkill, Parameter, SkillHost, Tool } from '../../contracts/skill.ts'
 
-export interface Message { role: 'system' | 'user' | 'assistant' | 'tool'; content: string; reasoning_content?: string; tool_calls?: unknown[] }
+export interface Message { role: 'system' | 'user' | 'assistant' | 'tool'; content: string; reasoning_content?: string; tool_calls?: unknown[]; raw?: unknown }
 export interface Call { name: string; arguments: Record<string, unknown> }
 export interface Done { tokens: number; seconds: number; stopped: boolean; cutShort: boolean }
-export interface Reply { thought: string; answer: string; calls: Call[]; forgot: number; done: Done }
+/** `raw` is the reply as a cloud provider sent it, which it wants back after a tool was used. */
+export interface Reply { thought: string; answer: string; calls: Call[]; raw?: unknown; forgot: number; done: Done }
 export interface Step { skill: string; operation: string; arguments: Record<string, unknown>; ok: boolean; say: string }
 
 export interface Outcome { thought: string; answer: string; steps: Step[]; forgot: number; done: Done }
@@ -28,6 +29,9 @@ interface Work {
 const MAX_RESULT = 1500
 /** Some MCP servers have more tools than fit in a small model's context. */
 const MAX_TOOLS = 8
+
+/** Small models sometimes say what they are going to do, and then stop. */
+const PROMISE = /^\W*(?:(?:sure|okay|ok|of course|certainly|alright)\W+)?(?:I['’]ll|I will|I['’]m going to|I am going to|let me(?! know)|one moment|allow me to)\b[^\n]{0,200}\s*$/i
 
 const nameOf = ({ skill, operation }: Offered) => `${skill.name}_${operation}`
 
@@ -102,6 +106,7 @@ export async function work(job: Work): Promise<Outcome> {
   const thoughts: string[] = []
   const before = new Map<string, Step>()
   let [tokens, seconds, forgot] = [0, 0, 0]
+  let reminded = false
 
   for (let round = 0; ; round++) {
     const last = round >= rounds
@@ -111,11 +116,16 @@ export async function work(job: Work): Promise<Outcome> {
     forgot = Math.max(forgot, reply.forgot)
     if (reply.thought.trim()) thoughts.push(reply.thought.trim())
     const calls = last || offered.length === 0 ? [] : reply.calls
+    if (calls.length === 0 && offered.length > 0 && !last && !reminded && steps.length === 0 && !reply.done.stopped && !stopped() && PROMISE.test(reply.answer)) {
+      reminded = true
+      all.push({ role: 'assistant', content: reply.answer.trim() }, { role: 'user', content: 'Go ahead and use the tool now.' })
+      continue
+    }
     if (calls.length === 0 || reply.done.stopped || stopped()) {
       const done = { ...reply.done, tokens, seconds, stopped: reply.done.stopped || stopped() }
       return { thought: thoughts.join('\n\n'), answer: reply.answer, steps, forgot, done }
     }
-    all.push({ role: 'assistant', content: reply.answer.trim(), tool_calls: calls.map((call) => ({ type: 'function', function: call })) })
+    all.push({ role: 'assistant', content: reply.answer.trim(), tool_calls: calls.map((call) => ({ type: 'function', function: call })), ...(reply.raw ? { raw: reply.raw } : {}) })
     for (const [i, call] of calls.entries()) {
       // Small models repeat themselves. The same call would only give the same result.
       const key = JSON.stringify([call.name, call.arguments])
