@@ -5,7 +5,7 @@ import { Agents, type AgentData } from './agents.ts'
 import { pickSkills } from './pick.ts'
 import { ModelQueue } from './queue.ts'
 import { readPlan, teamwork } from './team.ts'
-import { checkArguments, work, type Call, type Message, type Reply, type Outcome } from './work.ts'
+import { checkArguments, fitSchema, work, type Call, type Message, type Reply, type Outcome } from './work.ts'
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const host = {} as SkillHost
@@ -231,4 +231,11 @@ test('a team plans, passes results on, and puts them together', async () => {
   assert.equal(outcome.answer, 'all: true')
   assert.ok(contexts[1]!.includes('did a') && !contexts[0]!.includes('did'))
   assert.equal(outcome.done.tokens, 40)
+})
+
+test('values for servers get the kind that their schema asks for', () => {
+  const schema = { properties: { n: { type: 'integer' }, on: { type: 'boolean' }, list: { type: ['array', 'null'] }, name: { type: 'string' }, either: { type: ['number', 'string'] } } }
+  assert.deepEqual(fitSchema({ n: '3', on: 'True', list: '["a"]', name: '42', either: '7', extra: '1', constructor: '1' }, schema), { n: 3, on: true, list: ['a'], name: '42', either: '7', extra: '1', constructor: '1' })
+  assert.deepEqual(fitSchema({ n: 'three', on: '1', list: '{}' }, schema), { n: 'three', on: '1', list: '{}' })
+  assert.deepEqual(fitSchema({ n: '3' }, undefined), { n: '3' })
 })

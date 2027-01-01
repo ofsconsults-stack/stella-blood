@@ -139,7 +139,12 @@ impl Chat {
                 continue;
             }
             let done = done(stats, first.map_or(0.0, |start| start.elapsed().as_secs_f64()))?;
-            return Ok(Reply { thought, answer, calls: prompt::parse_calls(&calls), raw: None, forgot: forgotten, done });
+            let mut read = prompt::parse_calls(&calls);
+            if read.is_empty() && !calls.trim().is_empty() {
+                // The model is then told that there is no such tool, and can try again.
+                read.push(Call { name: "unreadable".into(), arguments: serde_json::Map::new() });
+            }
+            return Ok(Reply { thought, answer, calls: read, raw: None, forgot: forgotten, done });
         }
     }
 }

@@ -54,6 +54,22 @@ function convert(value: unknown, { type, enum: options }: Parameter): string | n
   return text || undefined
 }
 
+/** Local models write every value as text, but servers are strict about the kinds in their schema. */
+export function fitSchema(given: Record<string, unknown>, schema: unknown): Record<string, unknown> {
+  const properties = (schema as { properties?: Record<string, { type?: string | string[] }> } | undefined)?.properties ?? {}
+  return Object.fromEntries(Object.entries(given).map(([key, value]) => {
+    const types = [(Object.hasOwn(properties, key) ? properties[key]?.type : undefined) ?? []].flat()
+    if (typeof value !== 'string' || types.length === 0 || types.includes('string')) return [key, value]
+    try {
+      const read: unknown = JSON.parse(value.replace(/^(True|False)$/, (word) => word.toLowerCase()))
+      const kind = Array.isArray(read) ? 'array' : read === null ? 'null' : typeof read
+      return [key, types.includes(kind) || (kind === 'number' && types.includes('integer')) ? read : value]
+    } catch {
+      return [key, value]
+    }
+  }))
+}
+
 /** Models write numbers as text and leave things out. Returns what is wrong, in words for the model. */
 export function checkArguments(given: Record<string, unknown>, parameters: Record<string, Parameter>): { ok: Record<string, unknown> } | { wrong: string } {
   const ok: Record<string, unknown> = {}
@@ -82,7 +98,7 @@ async function carryOut(call: Call, offered: Offered[], { hostFor, approve }: Wo
   const found = offered.find((tool) => nameOf(tool) === call.name)
   const step = { skill: found?.skill.name ?? '', operation: found?.operation ?? call.name, arguments: call.arguments }
   if (!found) return { ...step, ok: false, say: `There is no tool "${call.name}". You can use: ${offered.map(nameOf).join(', ')}.` }
-  const checked = found.tool.schema ? { ok: call.arguments } : checkArguments(call.arguments, found.tool.parameters)
+  const checked = found.tool.schema ? { ok: fitSchema(call.arguments, found.tool.schema) } : checkArguments(call.arguments, found.tool.parameters)
   if ('wrong' in checked) return { ...step, ok: false, say: checked.wrong }
   try {
     const question = found.tool.asks?.(checked.ok)

@@ -194,8 +194,11 @@ test('a model is downloaded, loaded, and answers', async () => {
   for (let i = 0; i < 5; i++) await swipe(0.2, 0.7)
   await tap('Pause', 60_000)
   await tap('Go on', 60_000)
-  await tap('Load', 600_000)
-  await device.wait(words('In use'), { timeout: 180_000 })
+  // The first model is loaded as soon as it is there.
+  await see('In use', 600_000)
+  await tap('Unload')
+  await tap('Load', 60_000)
+  await see('In use', 180_000)
   await picture('7-models')
   await go('Chat')
   await ask('What is the capital of France? Answer in one short sentence.')

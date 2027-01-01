@@ -42,6 +42,8 @@ jobs:
           export STELLA_CORE=$PWD/build/core
           mkdir -p $STELLA_CORE
           (cd core && BLOOD_TOOLCHAIN=local BLOOD_CPU=x86-64-v3 bash ../tools/ci/explain.sh blood build stella_core --release --emit cdylib -o $STELLA_CORE/libstella_core.so)
+          node tools/templates.ts "$RUNNER_TEMP/templates"
+          export STELLA_TEMPLATES="$RUNNER_TEMP/templates"
           bash tools/ci/explain.sh cargo test -p chat-format -p stella-store -p stella-device -p stella-link -p stella-app -p stella-mobile
       - run: npm ci --ignore-scripts
       - run: npm run types
